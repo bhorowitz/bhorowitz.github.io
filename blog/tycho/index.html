@@ -57,7 +57,7 @@
 </table>
 </figure>
 
-<p>The remnant grows enough between 2003 and 2021 for Chandra to see it move, so the model has to match a short movie as well as an individual timeslice.</p>
+<p>The remnant grows enough between 2003 and 2021 that we can use Chandra data to analyze its kinematic properties, so the model has to match this evolution as well as an individual timeslice.</p>
 
 <figure class="wide">
   <img src="media/expansion.png" width="1219" height="644" loading="lazy" alt="Two difference maps, Chandra and model. Both show a red ring at the outer edge and blue just inside it.">
@@ -67,16 +67,16 @@
 
 <h2>The problem</h2>
 
-<p>We want to understand the explosion and the gas around it in three dimensions, but we only have flat images from one side. Many different 3D clouds could be projected to make the same picture.</p>
+<p>We want to understand the explosion and the gas around it in three dimensions, but we only have 2d images from one side. Many different 3D distributions could be projected to make the same picture.</p>
 
-<p>Fortunately, the underlying physics removes most of that freedom. The gas must obey the laws of fluid motion, start from a single explosion, and arrive at the right shape at the right age. So we don't reconstruct the remnant directly at late time. Instead, we look for the <em>starting conditions</em> of a simulation, run it for centuries, and see whether the result looks like Tycho.</p>
+<p>Fortunately, the underlying physics removes most of that freedom. The gas must obey the laws of fluid motion, start from a single explosion, and arrive at the right shape at the right time. To incorporate the physical evolution, we don't reconstruct the remnant directly at late time. Instead, we look for the <em>starting conditions</em> of a simulation at 1572, run it for centuries, and see whether the result looks like Tycho.</p>
 
-<p>Our simulation has about 12.6 million adjustable starting numbers, and one run takes over five minutes on four (old) GPUs (NVIDIA V100s). Nudging each number in turn to see what improves the match would take more than a hundred years per step. We need a way to learn the effect of all of them at once.</p>
+<p>Our simulation has about 12.6 million adjustable starting parameters (controlling the initial spatial distribution), and one run takes over five minutes on four (old) V100 GPUs. Trying to brute force this high dimensional optimization problem is completely impractical. We need to use gradient information to inform how to best update the parameters to maximize the likelihood.</p>
 
 
 <h2>DiffHydro</h2>
 
-<p><a href="https://github.com/bhorowitz/DiffHydro_public">DiffHydro</a> is a fluid simulation code written in JAX <a href="#ref-diffhydro">[3]</a>. It solves the equations for a gas with density $\rho$, velocity $\vv$, pressure $p$ and total energy density $E$:</p>
+<p>For these sorts of problems, I wrote a multiphysics fluids simulation in Jax, <a href="https://github.com/bhorowitz/DiffHydro_public">DiffHydro</a> <a href="#ref-diffhydro">[3]</a>. It solves the equations for a gas with density $\rho$, velocity $\vv$, pressure $p$ and total energy density $E$:</p>
 
 $$
 \frac{\partial}{\partial t}\begin{pmatrix}\rho\\ \rho\vv\\ E\end{pmatrix}
@@ -104,7 +104,7 @@ $$
 
 <h3>Teaching turbulence to write</h3>
 
-<p>A fun test is to ask turbulence to spell something. We fill a box with gas and stir it with a random velocity field. Then we adjust the numbers $\phi$ that describe the starting pattern (the initial modes), so that the gas, seen from the front, later piles up into a chosen image $I$:</p>
+<p>A fun test is to ask turbulence to spell something. We initialize a uniform volume of gas with a random velocity field parametrized by its initial fourier modes, $\phi$. Then we update this parameters so that the gas, projected along one axis, piles up into a chosen image $I$:</p>
 
 $$
 \min_{\phi}\;\sum_{x,y}\left[\int\rho(x,y,z,t_{\rm end};\phi)\,dz-I(x,y)\right]^2
@@ -112,10 +112,10 @@ $$
 
 <figure class="wide">
   <video data-auto src="media/diffhydro_word.mp4" poster="media/diffhydro_word.jpg" width="1296" height="640" muted loop playsinline controls preload="metadata" aria-label="Left: blotchy gas sharpens into the handwritten words Diff Hydro. Right: the same gas seen from the side, where no letters appear."></video>
-  <figcaption>The same gas seen from the front (left) and from the side (right), on $128^3$ cells. In this version there is no gravity, and the starting density is adjusted along with the velocity. The start holds only blurry hints of the words. The flow sharpens them, and they can be read from one direction only. Each view has its own color scale.</figcaption>
+  <figcaption>The same gas seen from the front (left) and from the side (right), on $128^3$ cells. In this version there is no gravity, and the starting density is adjusted along with the velocity. The start holds only blurry hints of the words. The flow sharpens them, and they can be read from one direction only. </figcaption>
 </figure>
 
-<p>Two earlier runs start from perfectly uniform gas and include gravity:</p>
+<p>Two similar runs start from perfectly uniform gas and include gravity:</p>
 
 <figure class="wide">
   <div class="pair">
@@ -125,10 +125,10 @@ $$
   <figcaption>Turbulent gas with gravity, seen in projection. Only the phases of the stirring pattern were adjusted. Nothing pushes the gas toward the letters while it runs. The words are hidden in the way it was stirred at the start. Left: $256^3$ cells. Right: a coarser $128^3$ run, where gravity gathers the letters into thick filaments.</figcaption>
 </figure>
 
-<p>Tycho is the same problem but with more physics. The target is now a set of Chandra images, and the starting conditions describe an exploding star.</p>
+<p>Tycho is the same sort of problem but with more physics. The structure in Tycho's remnant is primarily an imprint of the turbulent interstellar medium interacting with the ejecta of the supernova. The target is now a set of Chandra images across the energy bands with noise properties given by the instrumental systematics/uncertainties.</p>
 
 
-<h2>From an explosion to X-ray photons</h2>
+<h2>From an explosion to observed X-ray photons</h2>
 
 <figure class="wide">
   <ol class="chain">
@@ -143,24 +143,24 @@ $$
 
 <h3>Start</h3>
 
-<p>We follow a cube 12 parsecs (39 light-years) across and assume a distance near 3 kiloparsecs (these parameters are also jointly fitted). The simulation begins when the remnant is about 105 years old. Until then the debris coasts freely, so we can write down its state directly: 1.4 solar masses in which speed is proportional to radius and density falls exponentially <a href="#ref-dwarkadas">[4]</a>,</p>
+<p>We follow a cube 12 parsecs (39 light-years) across and assume a distance near 3 kiloparsecs (this distance is also jointly fitted). The simulation begins when the remnant is about 105 years old. Until then the debris coasts approximately freely, so we can write down its state directly as 1.4 solar masses in which speed is proportional to radius and density falls exponentially <a href="#ref-dwarkadas">[4]</a>,</p>
 
 $$
 \vv=\frac{\mathbf r}{t},\qquad \rho_{\rm ej}\propto \exp\!\left(-\frac{r}{v_e\,t}\right),
 $$
 
-<p>with $v_e$ set by the explosion energy. A separate random field makes the debris lumpy to match realistic unevenness in stellar explosions. The gas outside is also lumpy. Its density comes from a random field $g$ whose phases are free to change:</p>
+<p>with $v_e$ set by the explosion energy (which is also fit). A separate random field makes the debris lumpy to match realistic unevenness in stellar explosions. The gas outside is also clumpy and its density comes from a random field $g$ whose phases are free to change:</p>
 
 $$
 \rho_{\rm amb}=\rho_0\,\exp\!\left(\sigma g-\tfrac12\sigma^2\right),\qquad
 g(\mathbf x)\propto\sum_{|\mathbf k|\le 100}A(k)\,\mathrm{Re}\,e^{\,i(\mathbf k\cdot\mathbf x+\phi_{\mathbf k})}
 $$
 
-<p>Most of the 12.6 million free parameters are phases $\phi_{\mathbf k}$. A handful more set the explosion energy, the average gas density, the distance, the iron content, and a possible low-density bubble around the star.</p>
+<p>Most of the 12.6 million free parameters are phases $\phi_{\mathbf k}$. We also jointly fit the explosion energy, the average gas density, the distance, the iron content, and a possible low-density bubble around the star (related to solar wind pre-supernova).</p>
 
 <h3>Shine</h3>
 
-<p>Along with the fluid, we carry four extra quantities: how much of the gas came from the star, how much of that is iron, how much has been shocked, and for how long. The last one matters because shocked atoms lose their electrons slowly, and their X-ray colors depend on how far that has gone. The hot gas then emits, in energy band $b$,</p>
+<p>Along with the fluid, we carry four extra quantities as passive tracers: how much of the gas came from the star, how much of that is iron, how much has been shocked, and for how long. The last one matters because shocked atoms lose their electrons slowly, and their X-ray colors depend on how far that has gone. The hot gas then emits, in energy band $b$,</p>
 
 $$
 j_b=n_e n_{\rm H}\big[(1-f_{\rm ej})\,\Lambda_b^{\rm amb}+(f_{\rm ej}-f_{\rm Fe})\,\Lambda_b^{\rm Si}+f_{\rm Fe}\,\Lambda_b^{\rm Fe}\big]
@@ -178,7 +178,7 @@ $$
 
 <h3>Observe and compare</h3>
 
-<p>The gas is approximately transparent to its own X-rays, so we add up the light along each line of sight. Then we blur it as Chandra's mirrors do ($P$), multiply by exposure time and detector sensitivity ($\mathcal E$), and add the background $B$. That gives the expected number of photons in each pixel, $\mu$. Photons arrive at random, so the right comparison with the observed counts $D$ is the Poisson likelihood:</p>
+<p>The gas is approximately transparent to its own X-rays, so we can integrate the contribution along each line of sight. We then blur it as Chandra's mirrors do ($P$), multiply by exposure time and detector sensitivity ($\mathcal E$), and add the background $B$. That gives the expected number of photons in each pixel, $\mu$. Photons arrive at random, so the right comparison with the observed counts $D$ is the Poisson likelihood:</p>
 
 $$
 \mu=\mathcal E\,\Big(P*\!\int j\,dz\Big)+B,\qquad
@@ -191,14 +191,14 @@ $$
 \mathcal L_{\rm prior}\supset w\left\langle\big(\overline{g^2}-1\big)^2\right\rangle,
 $$
 
-<p>where the bar is an average over about one parsec.</p>
+<p>where the bar is an average over about one parsec. Essentially we are trying to prevent the clumps from overfitting all the non-linear late time structure.</p>
 
 
 <h2>Storing the gradient, and checking it</h2>
 
-<p>Going backwards through the simulation requires the state of the gas at every step. At $256^3$ cells one state takes 600 MB, and there are nearly 700 steps. That is about 400 GB, while our four V100 GPUs have 128 GB between them. We keep the states in the computer's main memory and send them back to the GPUs one at a time. A full iteration, forward and back, takes about 20 minutes. An optimizer called Adam then updates all 12.6 million numbers at once, and we repeat.</p>
+<p>Backpropogating through the simulation requires the state of the gas at every step. At $256^3$ cells one state takes 600 MB, and there are nearly 700 steps. That is about 400 GB, while our four V100 GPUs have 128 GB between them. We keep the states in the computer's main memory and send them back to the GPUs one at a time. A full iteration, forward and back, takes about 20 minutes. We update all 12.6 million numbers at once using ADAM, and repeat till converged.</p>
 
-<p>Gradients can also be wrong without any error message. In early fits, random fluctuations left a few cells almost empty of gas. They looked harmless, but they spoiled the gradient. We only found out by testing it by nudge the starting conditions, re-run, and compare the change in $\mathcal L$ with the prediction.</p>
+<p>For these complex multiphysics simulations, it is important to periodically inspect the gradients since the optimization can fail silently. In early fits, random numerical fluctuations left a few cells almost empty of gas. They looked harmless in the forward evolution, but they spoiled the gradient. We only found out by testing it by testing the initial conditions for stability and comparing the perturbed change in $\mathcal L$ with the prediction.</p>
 
 <figure>
 <table>
@@ -211,7 +211,7 @@ $$
 </table>
 </figure>
 
-<p>In our case, a small minimum density floor fixed it. If you differentiate through a simulation, do these sorts of tests early to prevent wasted GPU time.</p>
+<p>In our case, a small minimum density floor fixed the gradient instability. If you differentiate through a simulation, do these sorts of tests early to prevent wasting lots of GPU time!</p>
 
 
 <h2>How well does it work?</h2>
@@ -228,36 +228,35 @@ $$
   <figcaption>Correlation between model and data by the size (wavelength) of the structure, after accounting for photon noise.</figcaption>
 </figure>
 
-<p>This is a fit in progress, at iteration <!--ITER-->71 of 100. These are the problems we know about:</p>
+<p>These are the problems we know about:</p>
 
 <ul>
-  <li><b>The highest energies are the weakest part.</b> The 4.1–6.0 keV light is <!--HARD-->about 20% too bright overall, while its bright knots are too faint. Our recipe for fast electrons is too simple.</li>
+  <li><b>The highest energies are the weakest part.</b> The 4.1–6.0 keV light is <!--HARD-->about 20% too bright overall, while its bright knots are too faint. Our recipe for fast electrons is probably too simple.</li>
   <li><b>Iron is poorly matched.</b> In its main band, near 6.4 keV, the correlation stays below about 0.5 at every size.</li>
   <li><b>The center isn't reliable.</b> A numerical problem empties a small region in the middle and loses about 4% of the debris.</li>
-  <li><b>Some detail is at the limit of the grid.</b> The bright beads on the left edge are one cell wide.</li>
-  <li><b>Depth is inferred.</b> The images constrain what we see from Earth. The front-to-back arrangement comes from the physics and our assumptions about the explosion.</li>
+  <li><b>Some detail is at the limit of the grid.</b> The bright beads on the left edge are one cell wide which is difficult to resolve in hydrodynamical simulations.</li>
 </ul>
 
-<p>The last one may soon improve. The XRISM satellite has now measured the front and back of Tycho's debris moving separately, toward us and away from us, and finds them unequal <a href="#ref-xrism">[5]</a>. We haven't used those measurements. They would be a strong test of everything below.</p>
+<p>Our 3d reconstruction might soon improve with new data. The XRISM satellite has now measured the front and back of Tycho's debris moving separately via doppler shifts in the spectra <a href="#ref-xrism">[5]</a>. We haven't yet included those measurements, but they will be a great additional kinematic constraint.</p>
 
 
 <section class="night">
   <h2 id="explosion">The explosion</h2>
-  <p>Here is the fitted simulation from 1678 to 2009. The left side adds up all the X-ray light, as a telescope would. The right side shows only a thin slice through the middle.</p>
+  <p>Here is the fitted simulation from 1678 to 2009. The left side integrates all the X-ray light, as a Chandra does. The right side shows only a thin slice through the middle.</p>
 
   <figure class="wide">
     <video data-auto src="media/explosion.mp4" poster="media/explosion.jpg" width="1440" height="720" muted loop playsinline controls preload="metadata" aria-label="Animation of the simulated remnant growing from 1678 to 2009, seen from Earth and in a central slice."></video>
     <figcaption>Colors as in the first image. Brightness is rescaled in every frame, because the light changes by a factor of about 40. Ignore the glowing ball in the middle before about 1740: the simulation starts with the debris too warm, and it fades as it expands.</figcaption>
   </figure>
 
-  <p>Watch the slice. The outer shock runs ahead into the surrounding gas. A second shock works its way back into the debris, and only debris that it has reached lights up. The wrinkles between them grow into the fingers and clumps that Chandra sees today. By 2009 the middle is dark. The debris there is cold and waiting for the second shock, apart from the small region that our numerical problem has emptied.</p>
+  <p>Watch the middle slice over the evolution. The outer shock runs ahead into the surrounding gas. A second shock works its way back into the debris, and only debris that it has reached lights up. The wrinkles between them grow into the fingers and clumps (primarily Rayleigh-Taylor instabilities) that Chandra sees today. By 2009 the middle is entirely dark. The debris there is cold and waiting for the counter-shock.</p>
 
   <h2 id="interactive">Turn it around</h2>
-  <p>Drag to rotate. Move the year to watch it grow, or cut away the front to look inside. To zoom, click the model and scroll, or pinch on a phone.</p>
+  <p>Drag to rotate the Tycho remnant. Move the year to watch it grow, or cut away the front to look inside. To zoom, click the model and scroll, or pinch on a phone.</p>
 
   <div id="tycho-viewer" class="wide"></div>
 
-  <p>Compare the two panels in the view from Earth, which is the one fitted to the data. From any other side you are looking at one plausible Tycho, and no telescope has seen it from there. The model is not blurred by Chandra's optics here, so it can look sharper than the data. Earlier years use a coarser version of the model to keep the download small.</p>
+  <p>Compare the two panels in the view from Earth, which is the only view we have to fit. From any other side you are looking at one plausible Tycho as an alien civilization might see it. The model is not blurred by Chandra's optics in this rendering, so it can look sharper than the data. Earlier years use a coarser version of the model to keep the download small for this interactive.</p>
 </section>
 
 

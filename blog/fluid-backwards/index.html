@@ -17,7 +17,7 @@
     <div><p class="back-link"><a href="../">Benjamin Horowitz's blog</a></p>
     <h1>Fine-tuning a fluid foundation model for optimal inverse solving</h1>
     <p class="by">Benjamin Horowitz, August 2026</p></div>
-    <div><p>The usual way to adapt a foundation model to a new task is to fine-tune it on a small set of examples. Here we fine-tune a fluid foundation model on 64 simulations of a new problem, and test whether it gets better still when the fine-tuning data include the simulator's derivatives as well as its outputs. The application is an inverse problem, where we try to work out the initial state of a flow from a noisy observation of its final state.</p>
+    <div><p>The usual way to adapt a foundation model to a new task is to fine-tune it on a small set of examples. Here we go a step further and train our foundation model's gradient itself on output from a differentiable simulation. We hope that this method is a more computationally efficient than standard SFT for applications of our model to inverse problems. Lets see!</p>
     <p>The interactive sections let you <a href="#flows-h">view the test flows</a>, <a href="#tokens-h">explore the network's attention windows</a>, <a href="#solve-h">solve for the initial state of a flow</a>, and <a href="#slopes-h">see what derivative information contributes</a>.</p></div>
   </div>
   <figure>
@@ -32,11 +32,11 @@
 
 <p>In language modeling, the standard recipe is to pretrain one large model on a broad corpus and then adapt it to a specific task by supervised fine-tuning (SFT) on a small set of labeled examples. Foundation models for partial differential equations follow the same recipe, with simulations in place of text. This post examines how well the recipe transfers to a scientific setting, where every label is produced by an expensive simulator, and where the simulator can supply more than its outputs.</p>
 
-<p>We fine-tune Poseidon, a pretrained fluid foundation model, and ask two questions.</p>
+<p>We fine-tune Poseidon, a pretrained fluid foundation model, and address two questions.</p>
 
 <ul>
   <li><b>How much task-specific data is needed?</b> After fine-tuning on 64 simulations of a new problem, the model predicts the final state of unseen Rayleigh–Taylor flows to within about 7%.</li>
-  <li><b>Does supervising the derivatives help?</b> A differentiable simulator also provides Jacobian–vector products (JVPs), which describe how the final state responds to a small change in the initial state. Adding these to the fine-tuning loss improves the model's derivatives and, for a smooth flow, its predictions too, with an error of 6.3% instead of 7.2%. If you count simulator time, though, running more plain simulations is still the better deal.</li>
+  <li><b>Does supervising the derivatives help?</b> A differentiable simulator also provides Jacobian–vector products (JVPs), which describe how the final state responds to a small change in the initial state. Adding these to the fine-tuning loss improves the model's derivatives and, for a smooth flow, its predictions too, with an error of 6.3% instead of 7.2%. A modest improvement here, but perhaps more non-linear or complex physics would show a larger improvement.</li>
 </ul>
 
 <p>Evaluating these models requires a downstream task that depends on both the model's outputs and its derivatives. We use inverse problems, where the goal is to infer the initial state of a flow from a noisy observation of its final state. The same task also shows whether fine-tuning pays off in practice. With the fine-tuned network, the inverse problem is solved about three times faster than with the simulator alone.</p>
