@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Running gravity backwards through a stochastic tree</title>
+<meta name="claude:search" content="An illustrated science blog post on the gradient of gravity as a walk on a graph. Animated diagrams compare the brute-force adjoint over all pairs with a Barnes-Hut tree that is walked twice, then add random descents. Readers drag a target through a tree and race two clusters of particles whose orbits diverge while the cluster stays the same. It closes with an animation of Hamiltonian Monte Carlo samples of the early universe beside a triangle plot of two cosmological parameters.">
+<meta name="description" content="The gradient of the gravitational force is a sum over all particle pairs, and a Barnes–Hut tree evaluates it in two traversals. We test a stochastic variant of the tree and examine how noise and chaos affect orbits and their gradients.">
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="hero"><div>
+  <div>
+    <p class="back-link"><a href="../">Benjamin Horowitz's blog</a></p>
+    <h1>Running gravity backwards through a stochastic tree</h1>
+    <p>In an N-body simulation, every particle attracts every other. The gradient of that force is again a sum over all pairs, which is infeasible to evaluate pair by pair for millions of particles. Expressed as a computational graph, it reduces to two short traversals of a tree.</p>
+    <p>This post covers <a href="#graph">that graph</a>, the <a href="#walks">two traversals</a>, and <a href="#sbh">a randomized version of them</a>. It then examines <a href="#orbits">the effect of noise and chaos on orbits</a>, and compares <a href="#hmc">two simulation codes used to infer the same universe</a>.</p>
+    <p class="by">Benjamin Horowitz, June 2026</p>
+  </div>
+  <figure>
+    <canvas id="cover" role="img" aria-label="Animation: a tree drawn as a radial graph with the whole box in the center and 420 particles around it. Orange sums run inward, a blue walk spreads from the center, then random orange paths flicker out to the rim."></canvas>
+    <figcaption><button type="button" id="cover-play">Pause</button>A stochastic tree traversal. The center node is the whole simulation box, each branch a sub-box, and each leaf one of 420 particles. Partial sums propagate inward. A traversal for a single target then propagates outward and terminates early, at the blue nodes. Random paths correct for the nodes it skipped, with a different set on every draw.</figcaption>
+  </figure>
+</div></header>
+
+<main>
+
+<h2 id="graph">Two ways to evaluate the same sum</h2>
+
+<p>Fitting a simulation to data, for example to infer the initial conditions of the observed universe <a href="#ref-jasche">[1]</a><a href="#ref-seljak">[2]</a>, is a high dimensional optimization task that requires gradient-based methods. Automatic-differentiation frameworks such as JAX can be used to differentiate many simulation steps directly, and for particle-mesh codes that is sufficient <a href="#ref-flowpm">[3]</a><a href="#ref-pmwd">[4]</a>. In the context of accurate cosmological simulations (and similar problems in molecular dynamics and computational fluid dynamics), short-range force between nearby particles in these systems is very challenging to differentiate in a computationally efficient and numerically stable way.</p>
+
+<p>At each time step, the backward pass arrives with one vector $\mu_i$ per particle, i.e. the sensitivity of the data misfit to the force on particle $i$. What must be computed is the sensitivity of the misfit to each particle's <em>position</em>. With $x$ for the positions and $F$ for the forces, this is the adjoint of the force:</p>
+
+$$
+g_k=\sum_i\Big(\frac{\partial F_i}{\partial x_k}\Big)^{\!\top}\!\mu_i .
+$$
+
+<p>Moving one particle changes the force on every other particle, so every $\mu_i$ contributes to every $g_k$. Brute force evaluates each of these $N(N-1)$ contributions separately. In practice for forward evolution, many approaches use graph based approaches (i.e Barnes-Hut). First accumulate the $\mu$ of particles that are close together, then let each target read off a small number of partial sums.</p>
+
+<div id="versus" class="wide"></div>
+
+<p>For 40 particles the saving is modest, but the cost on the left grows as $N^2$ and that on the right as roughly $N\log N$.</p>
+
+
+<h2 id="halves">Each interaction contributes twice</h2>
+
+<p>The force on particle $i$ is $F_i=\sum_j m\,f(x_j-x_i)$, for equal masses $m$. A particle's position enters in two ways. As a <b>target</b>, moving it changes the force it experiences. As a <b>source</b>, moving it changes the force it exerts on every other particle. With $K=\partial f$, the Jacobian of the pair force:</p>
+
+$$
+g_k=\underbrace{-\,m\sum_j K_{kj}\,\mu_k}_{\text{as a target}}\;+\;\underbrace{m\sum_j K_{kj}\,\mu_j}_{\text{as a source}}
+\;=\;m\sum_j K_{kj}\,(\mu_j-\mu_k).
+$$
+
+<p>Our first implementation of the backward pass included only the first term. The GPU kernel computes "the force at these points", and its derivative with respect to <em>these points</em> is the target term alone. The result had the form of a gradient but was far too large, and optimization runs diverged by factors of $10^{11}$ and more.</p>
+
+<p>In the graph representation, the error is easy to see. Every position is connected to every force, and the backward pass must accumulate contributions along all of these edges. Our original code followed only one, the edge to the particle's own force:</p>
+
+<div id="wires" class="wide"></div>
+
+<p>Only <em>differences</em> of $\mu$ contribute to the final gravient. If neighboring particles carry nearly the same $\mu$, the two terms are individually large and almost cancel, similar to translational invariance of internal energy:</p>
+
+<div id="halves2d" class="wide"></div>
+
+<p>Our end production code behaves the same way. For two million clustered particles with a spatially smooth incoming gradient, the target term alone is 8.5 times too large in magnitude and 88° off in direction. With the gradient from an actual fit the discrepancy is smaller, 1.7 times too large and 58° off, but the error recurs at every time step.</p>
+
+
+<h2 id="walks">One tree, two traversals</h2>
+
+<p>The Barnes–Hut tree <a href="#ref-bh">[5]</a> is the standard approximation for the force itself. The particles are enclosed in a box that is recursively subdivided into smaller boxes. Seen from sufficiently far away, a box of particles exerts approximately the force of a single particle with the same total mass at its center of mass; "sufficiently far" means a distance of at least $\beta$ times the box diagonal. The force on one target is then a traversal of the graph with one test at each node. If the test passes, that branch terminates and nothing below it is visited:</p>
+
+<div id="walk-bh" class="wide"></div>
+
+<p>Consider the two terms again. The target term is a sum of $K$ weighted by the masses, so the same traversal computes it with $K$ in place of $f$. The source term is <em>itself an N-body problem</em>. A sum of a pair kernel over particles, with the masses replaced by the vectors $\mu_j$. Each box $A$ therefore stores, in addition to its particle count $n_A$ and center $x_A$, the sum of its particles' $\mu$:</p>
+
+$$
+g_k\;\approx\;m\sum_{\text{boxes }A}K(x_A-x_k)\Big(\underbrace{\textstyle\sum_{j\in A}\mu_j}_{\text{sum stored in the box}}-\;n_A\,\mu_k\Big).
+$$
+
+<p>The sums are propagated up the tree once. Each target then traverses the tree twice, once for the target term and once for the source term:</p>
+
+<div id="walk-adj" class="wide"></div>
+
+<p>We made three design choices in constructing this model.</p>
+
+<ul>
+  <li><b>The tree code is not differentiated.</b> We derive the adjoint of the exact sum analytically and then approximate it with a tree. The alternative, differentiating the tree code itself, would require recording every path of every particle. That record serves no real purpose (other than being extremely memory intensive), and the discontinuities where a box is or is not opened have no useful derivative in any case.</li>
+  <li><b>Targets gather and sources do not scatter.</b> A literal reversal of the forward traversal would push each target's $\mu$ into a box and from there down to its particles, so thousands of GPU threads would write to the same memory locations. Because $K_{kj}=K_{jk}$, the same sum can instead be gathered, and each thread writes only its own result.</li>
+  <li><b>The backward traversal uses a stricter opening criterion.</b> $K$ falls off one power of distance faster than the force, and the $\mu_j$ point in all directions, so a box is a poorer approximation to its particles. We use $\beta=6$ in the backward pass and 2.5 in the forward pass.</li>
+</ul>
+
+<p>One consequence is that the tree gradient cannot be validated by finite differences of the tree, because the discontinuities dominate the derivative. We validate it against brute force instead (for particle numbers where that is practical), which also provides a fair timing comparison:</p>
+
+<div id="cost" class="wide"></div>
+<figure class="wide under"><figcaption>Time for one adjoint of the short-range force in a TreePM simulation <a href="#ref-bagla">[6]</a>, in which a mesh computes the long-range force. Particles at $z=0$, on one otherwise idle V100 GPU. Brute force is charged for a single pass over all pairs. The tree timing includes construction and both traversals, which terminate at five splitting lengths. At every size the tree result agrees with brute force to better than one part in $10^4$.</figcaption></figure>
+
+<p>Below about 60,000 particles brute force is faster, because GPUs execute simple loops very efficiently. At two million particles the tree is 48 times faster. The gradient then costs about 3.5 times as much as the force (1.2 versus 0.35 seconds), mostly because of the stricter opening criterion.</p>
+
+
+<h2 id="sbh">A stochastic traversal</h2>
+
+<p>Barnes–Hut always makes the same error, because it always approximates the same boxes. Madan and colleagues <a href="#ref-sbh">[7]</a> proposed trading this systematic error for noise. The Barnes–Hut result is kept as a first estimate and then corrected stochastically. From each accepted box, a path descends toward one randomly chosen particle. At every level, the box's contribution is replaced by that of its children, and the difference is divided by the probability $P$ of having reached that level:</p>
+
+$$
+\hat F=\sum_{\text{boxes }A}\Big[F(A)+\sum_{\text{walk}}\frac{1}{P(T)}\Big(\sum_{c\,\in\,\text{children}(T)}\!\!F(c)-F(T)\Big)\Big].
+$$
+
+<p>After each level the path terminates with a probability that is higher where continuing would gain less accuracy. This is Russian roulette, and dividing by $P$ compensates for the terminated paths. In expectation the corrections telescope, i.e. every box is replaced by its particles, and the estimator returns the <em>exact</em> force. In statistical terms, the Barnes–Hut estimate serves as a control variate.</p>
+
+<p>In the graph, the random paths add a few thin branches below the nodes at which Barnes–Hut terminated. The rest of the graph is not visited, and each draw activates different paths:</p>
+
+<div id="walk-sto" class="wide"></div>
+
+<p>Both trees are shown below on a larger particle configuration. Drag the target, then press <em>Stochastic</em>. The inset shows 150 independent draws (orange), their mean (white) and the Barnes–Hut result (blue). The mean has a smaller error than Barnes–Hut, but it costs 150 times as much as a single draw, and a single draw is usually no better.</p>
+
+<div id="tree2d" class="wide"></div>
+
+<h3>As a force solver, it is not competitive</h3>
+
+<p>Our original motivation was the forward force, and there it does not pay off. The chart in the demo shows why... opening more boxes reduces the error rapidly, whereas averaging more random draws reduces it only as the inverse square root of their number. At equal error, the stochastic tree in the demo requires about 2 to 50 times as many evaluations! On a V100 GPU with 262,144 clustered particles, standard Barnes–Hut reached an error of $1.6\times10^{-5}$ in 0.5 seconds, whereas the stochastic tree reached $6\times10^{-3}$ in 4 seconds. While the method is unbiased, for gravity at this accuracy it is the wrong tool. In the paper authors' graphics applications, where moderate accuracy suffices, it is the better choice.</p>
+
+<h3>For the total energy, it is more efficient</h3>
+
+<p>Now switch the <a href="#tree2d">demo</a> to <em>Energy of all particles</em>. The quantity of interest changes from 1,400 separate values to a single one, their sum, and the comparison reverses: at equal error, the stochastic tree now requires only about half the work.</p>
+
+<p>In the demo, a box represented by its center of mass always appears slightly less energetic than it is, so Barnes–Hut errs in the same direction for nearly every particle, and 1,400 small errors accumulate. Each particle uses independent random draws, so the stochastic errors have random signs and largely cancel. For a single force there is nothing to cancel against. The more particles in the sum, the greater the advantage of randomization.</p>
+
+<p>This result depends on the force law used. We repeated the test in three dimensions with 16,000 clustered particles. For the short-range TreePM force, the stochastic tree required only a fifth to a third of the work of Barnes–Hut. For plain $1/r$ gravity, neither method was consistently better. There, by Newton's shell theorem, a spherical clump exerts exactly the force of a point mass at its center, leaving only errors from irregular shapes, which take both signs and also cancel. Neither the short-range force nor the two-dimensional demo has this property.</p>
+
+<h3>For the gradient, it is nearly competitive</h3>
+
+<p>The backward pass differs in one important respect compared to forward evolution. An individual gradient does not need to be exact to still be used by an optimization algorithm. Tools like Adam average over many steps, as it does when a neural network is trained on random minibatches. Zero-mean noise is therefore nearly free but small systematic bias in the gradient is not.</p>
+
+<p>The short-range TreePM force decays within a few splitting lengths $r_s$, so its traversal stops at a cutoff radius, which introduces exactly this kind of bias. With a cutoff at $4r_s$ the gradient is inexpensive but carries a small, constant bias. Extending the cutoff to $8r_s$ removes the bias but increases the volume eightfold. We therefore randomized only the outer shell. Within $4r_s$ every contribution is summed; between 4 and $8r_s$, each box is retained with probability $p=1/8$ and weighted by a factor of eight:</p>
+
+<div id="shell2d" class="wide"></div>
+
+<p>A single draw has a larger error than the cutoff it replaces, at least for an individual particle. As more draws are averaged, however, the error of the mean decreases toward zero, whereas the cutoff error does not.</p>
+
+<figure>
+<table>
+  <thead><tr><th>Backward pass</th><th>Time</th><th>Error</th><th>Average of 64</th></tr></thead>
+  <tbody>
+    <tr><td>Stop at $4r_s$</td><td>716 ms</td><td>$5.6\times10^{-3}$</td><td>unchanged</td></tr>
+    <tr><td>Stop at $8r_s$</td><td>2987 ms</td><td>$4.3\times10^{-7}$</td><td>unchanged</td></tr>
+    <tr><td>Stochastic, 4 to $8r_s$</td><td>1405 ms</td><td>$2.8\times10^{-4}$</td><td>$3.5\times10^{-5}$</td></tr>
+  </tbody>
+</table>
+<figcaption>Gradient of the short-range force for $128^3$ particles near $z=0$ (64 Mpc/h box), measured for this post. The incoming gradient is that of a fit to noisy data. Error: relative to a stricter tree with a cutoff of $12r_s$. Time: best of eight runs on a V100. One forward force evaluation takes 290 ms.</figcaption>
+</figure>
+
+<p>Compared with the full $8r_s$ traversal, randomization performs as intended: half the time, no bias, and noise of a few parts in $10^4$.</p>
+
+
+<h2 id="orbits">The effect of noise on orbits</h2>
+
+<p>The demo below tests whether noisy force (such as from SBH) destroy the orbits. Two clusters of 600 particles start from identical positions and velocities. Cluster A always experiences the exact force; cluster B differs in one respect, selected with the buttons. The first option is the smallest possible perturbation: the same exact force, with each particle displaced by about $10^{-6}$ of the cluster size.</p>
+
+<div id="orbits2" class="wide"></div>
+
+<p>First, look at the the perturbation. While the two clusters appear identical at first, their separation nevertheless grows exponentially, and after a few orbits each particle is far from its counterpart. These orbits are formally chaotic since, while the forces are exact and energy is conserved, the position of any individual particle is unpredictable.</p>
+
+<p>The density profiles nevertheless agree. The positions of individual particles are lost, but their radial distribution is not. We repeated this with 2,000 particles for about eight orbital periods at the half-mass radius, four times with different perturbations. The particles ended a typical 1.3 scale lengths from their counterparts, as far apart as if they had been randomly shuffled. The half-mass radius came out between 1.25 and 1.33, compared with 1.31 without perturbation. This is why N-body simulations are useful at all: the statistical properties of a cluster survive chaos, even though individual orbits do not.</p>
+
+<h3>Noise does not destabilize the cluster; it heats it</h3>
+
+<p>We expected the stochastic tree to be strongly unstable, but it is not. Its two clusters diverge sooner, but chaos would have separated them anyway, and the density profile is preserved. The last option shows when randomization is harmful, it replaces the tree with an estimate of each force from 30 randomly chosen particles. This estimator is also unbiased but has very high variance, and the cluster expands and loses most of its central density.</p>
+
+<figure>
+<table>
+  <thead><tr><th>Force on each particle</th><th class="hide-s">Pulls evaluated</th><th>Force error</th><th>Energy error</th><th>Half-mass radius</th></tr></thead>
+  <tbody>
+    <tr><td>Exact</td><td class="hide-s">1,999</td><td>0</td><td>0.0005%</td><td>1.25 to 1.33</td></tr>
+    <tr><td>Barnes–Hut, $\beta=1.5$</td><td class="hide-s">718</td><td>0.2%</td><td>0.005%</td><td>1.30</td></tr>
+    <tr><td>Barnes–Hut, $\beta=0.5$</td><td class="hide-s">153</td><td>5%</td><td>0.6%</td><td>1.33</td></tr>
+    <tr><td>Stochastic tree, $\beta=0.5$</td><td class="hide-s">621</td><td>5 to 9%</td><td>0.2%</td><td>1.27 to 1.33</td></tr>
+    <tr><td>300 random particles</td><td class="hide-s">300</td><td>50%</td><td>11%</td><td>1.42 to 1.47</td></tr>
+    <tr><td>30 random particles</td><td class="hide-s">30</td><td>150 to 180%</td><td>48%</td><td>2.35 to 2.59</td></tr>
+  </tbody>
+</table>
+<figcaption>The same 2,000-particle cluster after 100 time units (5,000 steps). Ranges span two to four repeats with different random draws or perturbations. The force error is that of a single evaluation at the start; the energy error is measured at the end.</figcaption>
+</figure>
+
+<p>Each random draw gives a particle a small random kick. Kicks in random directions do not cancel in the energy: on average each one adds a little, so the cluster heats steadily, at a rate proportional to the variance of the force. With 300 random particles per force evaluation the energy rose by 11%. With half the time step it rose by 5%, and with a quarter by 3%, because more numerous, smaller kicks average out more effectively.</p>
+
+<p>The stochastic tree keeps the variance small, because only the correction is random, and this is what makes it usable here. It even outperforms Barnes–Hut at the <em>same force error</em>, because independent draws do not repeat their errors, whereas Barnes–Hut makes the same error at every step. At the <em>same cost</em>, however, Barnes–Hut conserves energy about thirty times better. Freezing the random draws, so that each particle always samples the same 300 others, combines the disadvantages of both and the energy error was 63% instead of 11%.</p>
+
+<h3>The cluster is stable but its gradient is not</h3>
+
+<p>Here the orbits connect back to the adjoint used for gradient evaluation. The Jacobian that separates the two clusters in the forward pass is the same one that multiplies $\mu$ in the backward pass, so the gradient grows at the same chaotic rate. One might hope that this affects only individual particles, and that a stable property of the whole cluster has a well-behaved gradient. We measured this:</p>
+
+<div id="growth" class="wide"></div>
+<figure class="wide under"><figcaption>The 2,000-particle cluster with exact forces. Left: a smooth measure of the mass within about one scale length of the center. Right: the sensitivity of a typical particle's position, and of the quantity on the left, to a small random perturbation of all particles.</figcaption></figure>
+
+<p>The central mass stays within 2% of its mean, yet its gradient grows almost a million-fold between times 10 and 70, as fast as that of a single particle. The mass fluctuates slightly as particles move, and chaos makes these small fluctuations depend on the initial conditions in ever finer detail. The gradient is correct, but it describes structure far too fine to be useful.</p>
+
+<h3>The distribution remains differentiable</h3>
+
+<p>Does this mean the distribution is not differentiable? It does not. The demo below shows 121 runs of the 2,000-particle cluster that differ in a single parameter, a factor that multiplies all initial velocities. A low initial velocity makes the cluster collapse and at a high one makes it expand. Select a run and a time. The red line is the exact gradient of that run, obtained by applying the chain rule through every step. The left panel shows the paths of three particles; the thin lines are the same particles in the two neighboring runs, whose initial velocities are 0.01 lower and higher. Press <em>Play the orbits</em> to follow them from the start; the other particles reappear when playback reaches the selected time.</p>
+
+<div id="sweep" class="wide"></div>
+
+<p>Leave the softening at its minimum and increase the time from 5. Initially the thin paths follow the thick ones. They then diverge, and by time 30 the same particle is often in a different part of the cluster. In the upper chart its position becomes effectively random: the adjacent run, with an initial velocity half a percent different, places it elsewhere.</p>
+
+<p>The lower chart shows properties of the whole cluster. Its <em>spread</em> is the root-mean-square distance of the particles from the center. This remains an almost smooth function of the initial velocity at every time, increasing slowly at first and steeply above about 0.9. The <em>velocity dispersion</em>, the typical one-dimensional particle speed, decreases: a more extended cluster has lower velocities. The distribution therefore responds to the initial conditions in a simple, smooth way, but the exact gradient no longer captures this response; it tracks the small fluctuations on the curve rather than the curve itself. For initial velocities between 0.75 and 1.05, its sign is correct in 77% of runs at time 20 and in 52% at time 40, no better than chance. For the velocity dispersion it is at chance level from time 20 onward.</p>
+
+<p>Now increase the softening, which is measured in units of the cluster's scale length. Two particles closer than this length attract each other less strongly, so close encounters no longer scatter them violently. The three paths of each particle stay together longer, its position varies more smoothly, and the red line returns to the trend. With a softening of 0.2, the gradient of the spread has the correct sign in at least 90% of runs up to time 35, and in 89% at time 40. The velocity dispersion is more difficult and it fluctuates with the initial velocity even when the force is softened, and its gradient follows every fluctuation. Its sign is correct in 97% of runs at time 20, but only in 75% at time 40. Softening delays the problem rather than removing it.</p>
+
+<p>Softening also has a cost in terms of the actual forward dynamics. The gray curve corresponds to the sharpest force, and the blue curve departs from it. At 0.2 the velocity dispersion is 7 to 8% too low from time 10 onward. The spread is accurate to about 2%, but its slope is 30 to 45% too steep, and the slope is precisely what a gradient is used for. The softening must be large enough for a useful gradient and small enough for an accurate result.</p>
+
+<p>Do more particles help? That depends on how the softening is scaled. We ran clusters of 600 to 8,000 particles at fixed total mass, in two configurations. In one, the softening is held at 0.1; in the other, it shrinks with the interparticle spacing, as is common in production simulations, from 0.1 to 0.042. The table gives the e-folding time of a single particle's gradient, and the time at which the gradient of the spread first exceeds three times the trend:</p>
+
+<table>
+  <thead><tr><th>Particles</th><th>Fixed softening: e-folding time</th><th>Exceeds 3× trend</th><th>Shrinking softening: e-folding time</th><th>Exceeds 3× trend</th></tr></thead>
+  <tbody>
+    <tr><td>600</td><td>4.2</td><td>27</td><td>4.2</td><td>27</td></tr>
+    <tr><td>1,200</td><td>5.2</td><td>33</td><td>4.4</td><td>29</td></tr>
+    <tr><td>2,000</td><td>6.0</td><td>37</td><td>4.4</td><td>30</td></tr>
+    <tr><td>4,000</td><td>7.6</td><td>48</td><td>4.6</td><td>33</td></tr>
+    <tr><td>8,000</td><td>10.3</td><td>59</td><td>4.8</td><td>36</td></tr>
+  </tbody>
+</table>
+
+<p style="margin-top:1.4rem">With fixed softening, more particles suppress the chaos itself. The e-folding time increases roughly as $N^{1/3}$, the scaling that Goodman, Heggie and Hut found for softened gravity in 1993 <a href="#ref-ghh">[8]</a>. At time 60, the gradient of the spread is 3,000 times the trend with 600 particles, but only three times with 8,000.</p>
+
+<p>When the softening shrinks with particle number, most of this gain disappears. Thirteen times as many particles slow the growth by only 15%, and at time 60 the gradient is still 200 times too large. What matters is the softening relative to the interparticle spacing. Additional particles yield a more stable gradient if they are used to smooth the force, but not if they are used to sharpen it.</p>
+
+<p>A sharp force therefore requires both an exact adjoint <em>and</em> a limit on chaos. Softening is the limit we use, and cosmological simulations are more forgiving than this cluster to begin with, since most particles complete few orbits by the present day. This is a general problem of differentiating through chaotic systems <a href="#ref-metz">[9]</a>, not one specific to tree codes.</p>
+
+
+<h2>From gradients to initial conditions</h2>
+
+<p>With sufficient softening, the gradient is usable. In this example the unknowns are the two million initial density modes of a 25 Mpc/h box, and the data are a noisy, nonlinear tracer of its matter field at $z=2$. Starting from low-amplitude random noise, 1,200 Adam iterations find initial conditions that evolve into the observed cosmic web:</p>
+
+<figure class="wide">
+  <img src="media/recon.jpg" width="1932" height="523" loading="lazy" alt="Four square maps. The reconstructed matter web matches the main filaments and knots of the true one. The reconstructed initial conditions match the true ones on large scales and are smooth on small scales.">
+  <figcaption>A thin slice of a simulated universe and its reconstruction ($128^3$ particles, sharded over four GPUs, 19 seconds per iteration, six and a half hours in total). On scales larger than about 6 Mpc/h, the reconstructed initial conditions have a correlation coefficient of 0.98 with the true ones. Smaller-scale modes have been erased by gravitational evolution, and the best fit leaves them at zero.</figcaption>
+</figure>
+
+<p>A single best fit does not indicate which features are well constrained; a set of posterior samples does. Hamiltonian Monte Carlo <a href="#ref-neal">[10]</a> draws samples from the posterior and uses the gradient to move efficiently between them. In the chains below it samples 262,146 parameters: $64^3$ initial modes, the matter density $\Omega_m$ and the fluctuation amplitude $\sigma_8$. If the backward pass is stochastic, its random draws must be frozen, so that a given position always yields the same gradient and the Metropolis accept–reject step then removes their effect.</p>
+
+<p>As we saw in the last section, chaos imposes a limit here as well. With a force softened at 0.1 cells, the log posterior was 45 times rougher than for a plain particle-mesh model in our initial small tests, and the chains failed to mix. At 0.25 cells they mix. The chart shows the cost of that softening:</p>
+
+<div id="pk" class="wide"></div>
+<figure class="wide under"><figcaption>Matter power spectrum at $z=0$ in a 128 Mpc/h box with $64^3$ particles, relative to a converged TreePM run (softening 0.1 cells, 64 time steps). A perfect solver would follow the white line. The plain particle mesh has one mesh cell per particle. Softening lengths are in units of the 2 Mpc/h cell. Hover over the chart to read values.</figcaption></figure>
+
+<p>At $k\approx1\,h$/Mpc, the plain particle mesh underestimates the power by 24%. TreePM with a softening of 0.25 cells underestimates it by 11%, and with 0.5 cells it is no better than the mesh.</p>
+
+
+<section class="night">
+  <h2 id="hmc">Two codes, one universe</h2>
+  <p>We now combine these components. We generated one universe with a converged TreePM run at $\Omega_m=0.3$ and $\sigma_8=0.8$, smoothed its matter field and added noise. We then gave the same data to two forward models and inferred the initial conditions and both parameters with each: a particle mesh with the force calculation of FastPM <a href="#ref-fastpm">[11]</a>, and TreePM with a softening of 0.25 cells, differentiated with the stochastic backward pass.</p>
+  <p>Each frame shows one posterior sample from each model, that is, a universe that the model considers consistent with the data. The triangle plot accumulates their parameter values.</p>
+
+  <div id="hmc-player" class="wide"></div>
+
+  <p>The fields are nearly indistinguishable. Both models recover the correct large-scale modes, and both cosmic webs resemble the truth; on visual inspection, either would appear trustworthy. However, the inferred parameter distribution show a strong bias. The particle mesh converges on $\Omega_m=0.51\pm0.03$, six of its own standard deviations from the truth, and nothing in the fit signals a problem.</p>
+
+  <p>The power-spectrum chart above explains this. At the true parameters, the mesh underproduces small-scale structure. It cannot sharpen its force, but it can compensate by inferring a universe with more matter and larger fluctuations. At its preferred parameters, the deficit at $k\approx1\,h$/Mpc shrinks from 24% to 5%. <b>The solver's error has been absorbed into the inferred cosmology.</b></p>
+
+  <table>
+    <thead><tr><th>Posterior mean and width</th><th>$\Omega_m$</th><th>$\sigma_8$</th><th>$S_8=\sigma_8\sqrt{\Omega_m/0.3}$</th></tr></thead>
+    <tbody>
+      <tr><td>Truth</td><td>0.300</td><td>0.800</td><td>0.800</td></tr>
+      <tr><td>Particle mesh, one cell per particle</td><td>0.507 ± 0.033</td><td>0.844 ± 0.017</td><td>1.097 ± 0.017</td></tr>
+      <tr><td>TreePM, softening 0.5 cells</td><td>0.406 ± 0.025</td><td>0.868 ± 0.017</td><td>1.008 ± 0.014</td></tr>
+      <tr><td>TreePM, softening 0.25 cells</td><td>0.313 ± 0.021</td><td>0.834 ± 0.016</td><td>0.852 ± 0.014</td></tr>
+    </tbody>
+  </table>
+
+  <p style="margin-top:1.4rem">TreePM is much closer, though not unbiased either. $\Omega_m$ agrees with the truth, but $\sigma_8$ is two standard deviations high, and the combination $S_8$ is off by 6.5%, compared with 37% for the mesh. Its softening is still larger than that of the simulation that generated the data, and the data are sensitive to the difference. Enabling the more strongly softened TreePM (0.5 cells) in the plot shows that most of the bias returns. What matters is the sharpness of the force, not whether it is computed with a tree. As a check of the inference pipeline, we also ran TreePM with a softening of 0.5 cells on data generated by the same TreePM configuration. In three different universes it recovered the truth: $S_8=0.803\pm0.016$, $0.799\pm0.014$ and $0.788\pm0.010$.</p>
+</section>
+
+<h2>Limitations and open questions</h2>
+
+<ul>
+  <li><b>The cluster is a toy model.</b> It has 2,000 particles, no cosmic expansion and no mesh. It illustrates how noise and chaos act, not their magnitude in a cosmological simulation, where we have used randomization only in the backward pass.</li>
+  <li><b>The mesh model is not FastPM in every detail.</b> It uses FastPM's force calculation but standard leapfrog integration. With FastPM's modified step factors, the power at $k\approx1\,h$/Mpc changes from 0.76 to 0.78 of the truth, so we expect the same bias.</li>
+  <li><b>Marginal error bars understate the discrepancy.</b> The posterior contours are narrow, elongated ellipses. Measured along their minor axis, the truth lies about 7 standard deviations from the TreePM posterior and about 24 from the mesh posterior.</li>
+  <li><b>One universe, short chains.</b> All chains use the same simulated data. The TreePM chains contain only about 40 effectively independent samples, compared with 120 for the mesh, because one TreePM sample takes almost five minutes on a V100 GPU and a mesh sample three seconds.</li>
+  <li><b>The prior is centered on the truth.</b> It is centered on the true parameters, with widths of 0.05 and 0.08 (it can be displayed in the plot). This pulls both models toward the truth and therefore can conceals part of the bias.</li>
+  <li><b>No galaxies yet.</b> The data are the matter field in a periodic box. A real survey observes galaxies, in redshift space, through a survey mask.</li>
+</ul>
+
+<p>Other groups are approaching the same problem differently. JZ-FMM <a href="#ref-fmm">[12]</a> differentiates a fast multipole method, which groups targets as well as sources. The point about the two terms of the adjoint applies to all of these methods.</p>
+
+
+<h2>References</h2>
+<ol class="refs">
+  <li id="ref-jasche">Jasche &amp; Wandelt 2013, <a href="https://arxiv.org/abs/1203.3639">Bayesian physical reconstruction of initial conditions from large scale structure surveys</a>.</li>
+  <li id="ref-seljak">Seljak, Aslanyan, Feng &amp; Modi 2017, <a href="https://arxiv.org/abs/1706.06645">Towards optimal extraction of cosmological information from nonlinear data</a>.</li>
+  <li id="ref-flowpm">Modi, Lanusse &amp; Seljak 2021, <a href="https://arxiv.org/abs/2010.11847">FlowPM: Distributed TensorFlow implementation of the FastPM cosmological N-body solver</a>.</li>
+  <li id="ref-pmwd">Li et al. 2022, <a href="https://arxiv.org/abs/2211.09815">Differentiable cosmological simulation with adjoint method</a>.</li>
+  <li id="ref-bh">Barnes &amp; Hut 1986, A hierarchical O(N log N) force-calculation algorithm, Nature 324, 446.</li>
+  <li id="ref-bagla">Bagla 2002, <a href="https://arxiv.org/abs/astro-ph/9911025">TreePM: A code for cosmological N-body simulations</a>.</li>
+  <li id="ref-sbh">Madan, Sharp, Williams, Museth &amp; Levin 2025, <a href="https://arxiv.org/abs/2506.02219">Stochastic Barnes-Hut approximation for fast summation on the GPU</a>.</li>
+  <li id="ref-ghh">Goodman, Heggie &amp; Hut 1993, <a href="https://ui.adsabs.harvard.edu/abs/1993ApJ...415..715G/abstract">On the exponential instability of N-body systems</a>.</li>
+  <li id="ref-metz">Metz, Freeman, Schoenholz &amp; Kachman 2021, <a href="https://arxiv.org/abs/2111.05803">Gradients are not all you need</a>.</li>
+  <li id="ref-neal">Neal 2011, <a href="https://arxiv.org/abs/1206.1901">MCMC using Hamiltonian dynamics</a>. We use the implementation in <a href="https://arxiv.org/abs/2402.10797">BlackJAX</a>.</li>
+  <li id="ref-fastpm">Feng, Chu, Seljak &amp; McDonald 2016, <a href="https://arxiv.org/abs/1603.00476">FastPM: a new scheme for fast simulations of dark matter and haloes</a>.</li>
+  <li id="ref-fmm">Stücker &amp; Foldal 2026, <a href="https://arxiv.org/abs/2609.09307">JZ-FMM: GPU-native differentiable N-body simulations with the fast multipole method</a>.</li>
+</ol>
+
+</main>
+
+<footer>Mesh force: JaxPM. Tree force: CUDA kernels called from JAX. All data shown are simulated.</footer>
+
+<script src="vendor/katex/katex.min.js"></script>
+<script src="vendor/katex/auto-render.min.js"></script>
+<script src="data/pk.js"></script>
+<script src="data/hmc.js"></script>
+<script src="js/kit.js"></script>
+<script src="js/tree2d.js"></script>
+<script src="js/cover.js"></script>
+<script src="js/graphs.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/orbits.js"></script>
+<script src="js/sweep.js"></script>
+<script src="js/halves.js"></script>
+<script src="js/shell.js"></script>
+<script src="js/pk.js"></script>
+<script src="js/hmc.js"></script>
+<script src="js/post.js"></script>
+</body>
+</html>

@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mapping the distant universe in 3D</title>
+<meta name="description" content="How TARDIS turns noisy Lyman-alpha forest spectra and galaxy positions from the CLAMATO survey into a map of the dark matter at z ~ 2.3, by fitting the initial conditions of a simulation.">
+<meta property="og:title" content="Mapping the distant universe in 3D">
+<meta property="og:description" content="TARDIS and TARDIS II applied to the CLAMATO survey: two kinds of data, one simulation, and a maximum a posteriori fit that copes with noise.">
+<meta property="og:image" content="https://bhorowitz.github.io/blog/tardis/media/dr2_map.jpg">
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="hero"><div>
+  <div>
+    <p class="back-link"><a href="../">Benjamin Horowitz's blog</a></p>
+    <h1>Mapping the distant universe in 3D</h1>
+    <p>Light from distant galaxies passes through intergalactic gas on its way to us, and the gas leaves a trace of absorption lines in every spectrum. With enough background galaxies close together on the sky, these absorption patterns can be combined into a tomographic 3D map. This post describes how we combined the CLAMATO survey's spectra with the positions of galaxies in the same volume to infer the underlying dark matter.</p>
+    <p>You can <a href="#toy-h">try a fit on one sightline</a>, or go straight to <a href="#dr2">the map</a>.</p>
+    <p class="by">Benjamin Horowitz, May 2026</p>
+  </div>
+  <figure>
+    <img src="media/dr2_map.jpg" width="1716" height="890" alt="A long transparent box seen in perspective, filled with yellow and blue-green blobs of absorption, with square frames marking redshifts 2.1 to 2.5 along its length.">
+    <figcaption>The CLAMATO DR2 volume from $z=2.1$ (front) to $z=2.5$ (back). The box is roughly 30 $h^{-1}$Mpc across and 438 $h^{-1}$Mpc deep. Bright regions have the most absorption, meaning the most gas.</figcaption>
+  </figure>
+</div></header>
+
+<main>
+
+<h2>Mapping the Universe</h2>
+
+<p>A goal of modern cosmology is mapping out the distribution of matter in the universe. The evolution of this distribution since the Big Bang can tell us about the nature of gravity and the initial conditions of the universe. In the nearby universe, we can "easily" map out the location of galaxies because they are relatively bright and we can relate the galaxy density to the underlying dark matter density with bias models. In the distant universe this is much more challenging, since galaxies are fainter and their relationship with the dark matter density is less well understood. If we want to understand the interplay of these distant galaxies and their environment we need to use combination of probes to properly map out the matter distribution.</p>
+
+<h2>Absorption lines in Distant Galaxies</h2>
+
+<p>One alternative to using galaxies directly is to study absorption lines in background spectra. While it is still expensive (in terms of telescope time) to collect this spectra Neutral hydrogen absorbs light at a rest wavelength of 1216&nbsp;Å, the Lyman-$\alpha$ line. Light from a galaxy at redshift $z\approx 2.5$ is stretched by the expansion of the universe on its way to us. Along the way it crosses clouds of intergalactic hydrogen, each at its own, lower redshift. Each cloud absorbs at its own wavelength, so the spectrum we receive carries a series of absorption lines known as the <em>Lyman-$\alpha$ forest</em>. More hydrogen absorbs more light, and the hydrogen follows the dark matter fairly closely. The forest is therefore a 1D map of density along the line of sight.</p>
+
+<figure class="wide">
+  <video data-auto src="media/forest.mp4" poster="media/forest.jpg" width="960" height="540" muted loop playsinline controls preload="metadata" aria-label="A beam of light from a quasar crosses a simulated cosmic web; below, its spectrum fills with absorption lines blueward of the Lyman-alpha emission peak as the beam meets more gas."></video>
+  <figcaption>An animation showing how the forest forms from Andrew Pontzen (<url>https://www.pontzen.co.uk/</url>). It is a requirement at every talk about the Lyman-$\alpha$ forest. As the light travels through the cosmic web (top), every patch of hydrogen it crosses absorbes a thin slice of its spectrum (bottom). Combined together these individual absorptions create the "forest."</figcaption>
+</figure>
+
+<p>At $z\approx2.3$ the absorption shifts to about 4000&nbsp;Å, the blue end of the visible spectrum, which is within reach of large ground-based telescopes. A single spectrum only gives a line through the volume. To map the volume in 3D, many background sources must be observed close together on the sky, and their 1D maps combined. This is called <em>Lyman-$\alpha$ forest tomography</em>.</p>
+
+<h2>The CLAMATO survey</h2>
+
+<p>Bright quasars are too rare to give a detailed map, as their sightlines are typically more than 10 $h^{-1}$Mpc apart on the sky. Star-forming galaxies also have continuum emission to get absorpbed by neutral hydrogen and are much more numerous, but they are also significantly fainter. The COSMOS Lyman-Alpha Mapping And Tomography Observations (CLAMATO) survey used the LRIS spectrograph on the 10-metre Keck-I telescope to observe these faint galaxies in the COSMOS field <a href="#ref-lee14">[1]</a><a href="#ref-dr1">[2]</a>. The second data release (DR2) covers observations from 2014 to 2020 <a href="#ref-dr2">[3]</a>:</p>
+
+<div class="stats">
+  <div><b>320</b>background sources used for the map, almost all of them galaxies</div>
+  <div><b>0.2 deg²</b>on the sky, about the size of the full moon</div>
+  <div><b>2.05 &lt; z &lt; 2.55</b>the redshift range of the forest in the map</div>
+  <div><b>2.35 $h^{-1}$Mpc</b>mean separation between neighbouring sightlines</div>
+  <div><b>84,608</b>forest pixels, each with its own noise estimate</div>
+  <div><b>$4.1\times10^5\,h^{-3}$Mpc³</b>of comoving volume</div>
+</div>
+
+<p>Since the background galaxies are faint, the observed spectra have significant photon shot noise. The signal-to-noise ratio per pixel ranges from below 2 to about 10, with many more spectra at the low end. Individually, a single spectrum shows a weak signal (almost impossible to identify by eye), but a large number of nearby sightlines combine to show 3D structure. The video below is a fly-through of an early CLAMATO map from 2016, made from 124 sightlines. It already showed a large void and a group of protoclusters around $z\approx2.45$.</p>
+
+<figure class="wide">
+  <video data-auto src="media/clamato2016.mp4" poster="media/clamato2016.jpg" width="1280" height="720" muted loop playsinline controls preload="metadata" aria-label="A fly-through of a long box of blue absorption with white and red clumps, labelled with known protoclusters and a large void."></video>
+  <figcaption>Fly-through of the 2016 CLAMATO map. Red and white regions have the most absorption. Video: the CLAMATO collaboration.</figcaption>
+</figure>
+
+
+<h2 id="two">Folding in complementary data</h2>
+
+<p>The same patch of sky has also been targeted by many galaxy redshift surveys: zCOSMOS, VUDS, MOSDEF, ZFIRE and 3D-HST, among others. These galaxies are not background sources but sit inside the mapped volume, and their redshifts give their positions in 3D. Like the forest, they trace the dark matter, but in a very different way.</p>
+
+<figure>
+<table>
+  <thead><tr><th class="l"></th><th class="l">Lyman-$\alpha$ forest</th><th class="l">Galaxy redshifts</th></tr></thead>
+  <tbody>
+    <tr><td class="l">Form</td><td class="l">Continuous along each line of sight, sparse across the sky</td><td class="l">Individual points, sparse in all three directions</td></tr>
+    <tr><td class="l">Most sensitive to</td><td class="l">Low and average density: voids, sheets, filaments</td><td class="l">High density: groups, protoclusters</td></tr>
+    <tr><td class="l">Fails where</td><td class="l">The absorption saturates. Once the flux reaches zero, more gas makes no difference</td><td class="l">There are few or no galaxies, so it says little about how empty a void is</td></tr>
+    <tr><td class="l">Noise</td><td class="l">Gaussian, from photon counts, known pixel by pixel</td><td class="l">Poisson, set by how few galaxies there are</td></tr>
+    <tr><td class="l">Systematics</td><td class="l">Continuum level, contaminating lines</td><td class="l">Which galaxies were targeted (the selection function), galaxy bias</td></tr>
+  </tbody>
+</table>
+</figure>
+
+<p>The table shows how galaxies and absorption lines are complementary. In the past, maps were made from one probe and then compared with the other. Our goal is to fit both at once, using a single model that predicts the joint distribution.</p>
+
+
+<h2>Cleaning the spectra</h2>
+
+<p>The fitting method described below is good at handling <em>random</em> noise, as long as each pixel's noise and correlations are known. A pixel with an unknown 10% calibration error, or an absorption line from something other than intergalactic hydrogen, will be fitted as if it were real structure. Much of the effort therefore goes into turning raw spectra into clean data with honest error bars. The DR2 pipeline involves:</p>
+
+<ul>
+  <li><b>Removing the continuum.</b> We measure the absorption relative to the light the galaxy emitted, $\delta_F = f/(C\langle F\rangle) - 1$. The continuum $C$ can't be seen directly inside the forest, so we estimate it with a composite template and then rescale it so that the average absorption matches its known value at each redshift (<em>mean-flux regulation</em>). The resulting continuum is uncertain by about 10% in spectra with S/N&nbsp;≈&nbsp;2, and about 4% at S/N&nbsp;≈&nbsp;10. This can create a corerlated error (an offset) along the line of sight.</li>
+  <li><b>Masking the background galaxy's own lines.</b> Unlike quasars, star-forming galaxies have absorption lines of their own (from N&nbsp;II, N&nbsp;I, C&nbsp;III and Si&nbsp;II) that fall inside the forest. Since we can identify the redshift of the background object from features outside of the forest, we know exactly where these metal lines are and can mask them (±7.5&nbsp;Å).</li>
+  <li><b>Dropping spectra without a measurable continuum.</b> Sources must have a confident redshift and a continuum-to-noise ratio of at least 1.2 within the relevant redshift range. This cut is deliberately loose: very noisy spectra are kept, because a correct noise estimate tells the fit how much to trust them and gets folded into our analysis.</li>
+  <li><b>Setting a noise floor.</b> For the Wiener-filter map, each pixel's noise is set to at least 0.2. This prevents a few very bright sightlines from dominating the map, and partly covers errors that aren't in the pixel noise, such as continuum errors.</li>
+</ul>
+
+<figure class="wide">
+  <img src="media/latis_spectra.svg" width="1100" height="840" loading="lazy" alt="Three galaxy spectra stacked vertically, from very noisy at the top to clean at the bottom, each with a smooth continuum curve, a dashed curve below it in the forest region, and grey bands over masked pixels.">
+  <figcaption>Three background galaxies from LATIS <a href="#ref-latis">[10]</a>, a Lyman-$\alpha$ tomography survey with Magellan/IMACS whose spectra are much like CLAMATO's, from noisy (top) to clean (bottom). The flux is normalized to the continuum redward of Lyman-$\alpha$. Solid line: the fitted continuum $C$. Dashed line: $C\langle F\rangle$, the continuum after mean-flux regulation, multiplied by the mean transmission. The forest is the absorption relative to this line. Green band: the part of the forest used for the map. Grey bands: masked pixels. In the top spectrum, the individual absorption features are lost in the noise, but the spectrum still says how much light gets through on average.</figcaption>
+</figure>
+
+<p>There is an equivalent step for the galaxies to properly clean the sample. The joint reconstruction in DR2 uses only zCOSMOS galaxies, about 45% of the galaxies in the overlapping volume. zCOSMOS was chosen because its selection function along the line of sight is well characterised. With an unknown selection function, the model can't separate a lack of matter from a lack of observations.</p>
+
+
+<h2>From a flux map to the dark matter</h2>
+
+<h3>The Wiener filter</h3>
+
+<p>The standard way to make a tomographic map is a Wiener filter, which assumes the flux is a Gaussian random field with a known correlation function, and finds the most probable smooth field given the noisy pixels:</p>
+
+$$
+\delta_F^{\rm map}=\mathbf C_{\rm MD}\left(\mathbf C_{\rm DD}+\mathbf N\right)^{-1}\boldsymbol\delta_F ,
+$$
+
+<p>where $\mathbf C$ is the assumed correlation between map points and data points, and $\mathbf N$ the pixel noise. For DR2 we used correlation lengths of 2.5 $h^{-1}$Mpc across the sky and 2.0 $h^{-1}$Mpc along the line of sight (which is based on average line of sight spacing), and solved the equation with a conjugate gradient code (<a href="https://github.com/caseywstark/dachshund">dachshund</a>). For all 84,608 pixels, this takes about 17 minutes on one laptop core.</p>
+
+<p>The Wiener filter is fast and robust, but it gives a map of <em>flux</em>, not of matter. It treats the field as Gaussian, while the real field contains collapsed structures. It also contains no notion of time, and the galaxies, which respond to density in a different way, have no natural place in it.</p>
+
+<h3>TARDIS</h3>
+
+<p>TARDIS (Tomographic Absorption Reconstruction and Density Inference Scheme) <a href="#ref-t1">[4]</a> instead approaches the reconstruction as a dynamic forward model to be inverse solved. We look for the <em>initial</em> density field of the volume, at very early times. From it, we simulate gravity up to $z\approx2.5$, paint on gas, and predict every observation. We then change the initial field until the predictions match the data.</p>
+
+<figure class="wide">
+  <div class="fork">
+    <div class="tall"><b>Start</b>A Gaussian random field: the initial density</div>
+    <div class="tall"><b>Evolve</b>Particle-mesh gravity (FastPM) to $z\approx2.5$, giving density and velocity</div>
+    <div class="sp"><b>Absorb</b>Gas optical depth $\tau=A(1+\delta)^{\beta}$, shifted by the velocities</div>
+    <div class="sp"><b>Observe</b>Flux $F=e^{-\tau}$ at each pixel of each sightline</div>
+    <div class="sp"><b>Compare</b>with the spectra, weighted by each pixel's noise</div>
+    <div class="ga"><b>Form galaxies</b>A biased tracer of the density, shifted by the velocities</div>
+    <div class="ga"><b>Observe</b>Galaxy counts in cells, through the survey's selection function</div>
+    <div class="ga"><b>Compare</b>with the galaxy catalogue, using Poisson errors</div>
+  </div>
+  <div class="back"><span>the gradient of both comparisons and the prior: how should the initial field change?</span></div>
+</figure>
+
+<p>Two branches leave the same simulation, one for each kind of data. The quantity we minimise is the negative log-posterior: a prior on the initial field $\mathbf s$, plus one term for each data set,</p>
+
+$$
+\begin{aligned}
+\chi^2(\mathbf s)=\;&\underbrace{\mathbf s^{\mathsf T}\mathbf S^{-1}\mathbf s}_{\text{prior}}
++\underbrace{\big(\mathbf d_F-\mathbf R_F(\mathbf s)\big)^{\mathsf T}\mathbf N_F^{-1}\big(\mathbf d_F-\mathbf R_F(\mathbf s)\big)}_{\text{spectra}}\\
+&+\underbrace{\big(\mathbf d_g-\mathbf R_g(\mathbf s)\big)^{\mathsf T}\mathbf N_g^{-1}\big(\mathbf d_g-\mathbf R_g(\mathbf s)\big)}_{\text{galaxies}} .
+\end{aligned}
+$$
+
+<p>$\mathbf R_F$ and $\mathbf R_g$ are the two branches of the forward model, $\mathbf d_F$ and $\mathbf d_g$ the flux pixels and galaxy counts, and $\mathbf S$ the covariance of the initial field, set by the cosmological power spectrum. The minimum is the maximum a posteriori (MAP) estimate: the single most probable initial universe given the data. TARDIS I introduced the first two terms <a href="#ref-t1">[4]</a>, and TARDIS II added the third <a href="#ref-t2">[5]</a>.</p>
+
+<p>Each term helps with noise in a specific way:</p>
+
+<ul>
+  <li><b>The noise matrices weight the data.</b> $\mathbf N_F^{-1}$ weights each pixel by how well it is measured, so an S/N&nbsp;=&nbsp;2 spectrum pulls on the fit much less than an S/N&nbsp;=&nbsp;10 one. Masking needs no separate mechanism: a masked pixel is one with infinite noise, which gets zero weight. The prior and neighbouring sightlines fill in the gap.</li>
+  <li><b>The prior prevents fitting the noise.</b> The initial field has about as many free numbers as there are data points. Without the prior, the fit can reproduce every noise fluctuation by inventing small-scale structure. The prior penalises initial fields that are unlikely in our cosmology, so where the data are uninformative the solution relaxes towards the mean.</li>
+  <li><b>Gravity restricts the solutions.</b> The data are compared with a field that has been evolved by gravity, rather than an arbitrary smooth function. Many patterns that would fit the noise can't be produced by gravity from a Gaussian start, and are excluded. The model also has to place filaments, sheets and voids consistently across neighbouring sightlines.</li>
+</ul>
+
+<p>The gravity solver is FastPM <a href="#ref-fastpm">[8]</a>, a particle-mesh code that models the large-scale structure in a few time steps. The initial field has millions of parameters, so the gradient of $\chi^2$ comes from automatic differentiation through the whole simulation, and an L-BFGS optimizer follows it. TARDIS II rewrote the code in TensorFlow (with FlowPM) and added an annealing schedule. The fit starts on data smoothed by 5 $h^{-1}$Mpc and lowers the smoothing to zero, so that large scales converge before the optimizer has to deal with small ones. A $(128\,h^{-1}\text{Mpc})^3$ volume then takes about ten minutes on one GPU, compared with about five CPU hours in the original version.</p>
+
+<p>The result provides more than a density map in the observed volume. Since we recover the initial conditions at early time, we can model the entire dynamic history of the region and can run the system forward to $z=0$. We can then see what the future late time environment of individual structures are and relate that to galaxy properties.</p>
+
+
+<h2 id="toy-h">Try it: one sightline</h2>
+
+<p>Below is a 1D version that you can run. A hidden random field becomes a density along one line of sight. From this density we generate a noisy spectrum and a handful of galaxies (Poisson-sampled with a probability that rises steeply with density). Your browser then fits the hidden field with the same objective as above, a prior plus one term for each kind of data, starting from a uniform density.</p>
+
+<div id="sightline" class="wide"></div>
+
+<p>Some things to try:</p>
+<ul>
+  <li><b>Turn off the galaxies.</b> Look at the tallest peaks in the density. There the flux is already zero, so the spectrum only shows that the region is dense, not how dense, and the fit undershoots. With the galaxies on, the peaks are recovered.</li>
+  <li><b>Turn off the spectrum.</b> The galaxies alone find the peaks, but they say almost nothing between them, and the fit falls back on the prior.</li>
+  <li><b>Turn off the prior.</b> The correlation with the truth rises and then falls as the fit starts reproducing the noise. The χ² per pixel, already a little below 1 because the toy has as many free numbers as pixels, drops further, which is a sign that the fit is following the noise. Voids become far too empty: transmission can't exceed 100%, so nothing in the data stops a void from being made emptier.</li>
+  <li><b>Look at the masked region.</b> The grey band in the spectrum covers an absorption line that doesn't come from intergalactic hydrogen, like a line from the background galaxy itself, placed inside a void. Its pixels get zero weight, so the fit ignores them and fills the gap from the prior and the neighbouring pixels. Left unmasked, the line would be fitted as an overdensity that doesn't exist.</li>
+  <li><b>Lower the S/N.</b> The fit gets smoother rather than noisier, because the prior takes over where the data are weak.</li>
+</ul>
+
+<p class="note">Simplifications in the toy: it is 1D, gravity is replaced by a lognormal transform, there are no redshift-space distortions, and it uses the Adam optimiser instead of L-BFGS. The structure of the objective and the way noise enters it are the same as in TARDIS.</p>
+
+
+<h2>What the mock tests show</h2>
+
+<p>Before applying the method to real data, we tested it on simulated surveys, where the true answer is known. One standard comparison is the <em>cosmic web classification</em>. This uses the eigenvalues of the tidal tensor $\partial_i\partial_j\Phi$, whose signs label each cell as a node, filament, sheet or void. Below is how well the reconstructed eigenvalues correlate with the truth at $z=2.5$, for a CLAMATO-like survey and for a future survey on a 30-metre telescope:</p>
+
+<figure>
+<table>
+  <thead><tr><th class="l">TARDIS I mock</th><th>Sightline spacing</th><th>$\lambda_1$</th><th>$\lambda_2$</th><th>$\lambda_3$</th><th>Class correct</th></tr></thead>
+  <tbody>
+    <tr><td class="l">CLAMATO / PFS-like</td><td>2.4 $h^{-1}$Mpc</td><td>0.78</td><td>0.75</td><td>0.77</td><td>60%</td></tr>
+    <tr><td class="l">30-metre telescope</td><td>1.0 $h^{-1}$Mpc</td><td>0.94</td><td>0.94</td><td>0.95</td><td>80%</td></tr>
+  </tbody>
+</table>
+<figcaption>Pearson correlation between reconstructed and true eigenvalues, from TARDIS I. For the CLAMATO-like mock, 96% of the volume is classified correctly or off by only one class (for example a filament labelled as a sheet).</figcaption>
+</figure>
+
+<p>TARDIS II then added a PFS-like galaxy survey (about 1000 galaxies per square degree) to a forest survey with the same 2.4 $h^{-1}$Mpc sightline spacing. Joint fitting helped by every measure:</p>
+
+<figure>
+<table>
+  <thead><tr><th class="l">TARDIS II mock, $z=2.5$</th><th>Forest only</th><th>Galaxies only</th><th>Joint</th></tr></thead>
+  <tbody>
+    <tr><td class="l">Correlation of density with truth</td><td>0.56</td><td>0.54</td><td><b>0.72</b></td></tr>
+    <tr class="nw"><td class="l">Eigenvalues $\lambda_1,\lambda_2,\lambda_3$</td><td>0.77, 0.72, 0.61</td><td>0.75, 0.64, 0.52</td><td><b>0.85, 0.80, 0.71</b></td></tr>
+    <tr><td class="l">Volume with correct class</td><td>63%</td><td>58%</td><td><b>68%</b></td></tr>
+    <tr><td class="l">Volume off by more than one class</td><td>2.0%</td><td>3.3%</td><td><b>1.1%</b></td></tr>
+  </tbody>
+</table>
+<figcaption>Joint and single-probe reconstructions from TARDIS II, with densities smoothed by 2 $h^{-1}$Mpc. The joint fit also recovers the abundance of haloes above $10^{12.5}\,M_\odot$ without the biases each probe shows alone.</figcaption>
+</figure>
+
+<p>The two probes are complementary, as the table at the top suggests. The forest recovers the low-density regions and the largest scales, while the galaxies pin down the peaks and small scales. In the cosmic web statistics, adding the galaxies is equivalent to a forest survey with considerably denser sightlines.</p>
+
+<p>Recent versions of the method use a more physical forward model. The animation below is a mock test with the <a href="https://arxiv.org/abs/2612.16179">platypus</a> forward model <a href="#ref-platypus">[9]</a>. The noise in the input flux is clearly visible, but there is no noise in the reconstruction.</p>
+
+<figure class="wide">
+  <video data-auto src="media/recon_noise.mp4" poster="media/recon_noise.jpg" width="1350" height="900" muted loop playsinline controls preload="metadata" aria-label="Two rows of three panels. Top: true initial conditions, baryon density with a filament network, and very noisy flux. Bottom: the reconstruction, which starts blurry and develops the same filaments, with a smooth flux map."></video>
+  <figcaption>A MAP reconstruction from a mock. Top row: the true initial conditions, the true gas density, and the observed Lyman-$\alpha$ flux with noise. Bottom row: the reconstruction as the optimiser runs. The filament network appears within a few tens of iterations. The initial conditions are recovered on large scales, while small scales stay smooth, as the prior requires.</figcaption>
+</figure>
+
+
+<section class="night" id="dr2">
+  <h2>The CLAMATO DR2 map</h2>
+
+  <p>DR2 provides two maps of the same volume <a href="#ref-dr2">[3]</a>. One is the Wiener-filtered flux map. The other, for the first time, is a TARDIS reconstruction of the dark matter itself, fitted jointly to the CLAMATO forest and the zCOSMOS galaxies with their selection function. The volume is fitted in four overlapping $(128\,h^{-1}\text{Mpc})^3$ cubes, which take about 30 minutes each on one GPU.</p>
+
+  <figure class="wide">
+    <img src="media/dr2_web.jpg" width="1352" height="842" loading="lazy" alt="A long box seen in perspective, filled with interleaved orange and dark-blue structures and small cyan blobs, with frames marking redshifts 2.1 to 2.5.">
+    <figcaption>Another rendering of the DR2 volume, with the same redshift frames as the opening image.</figcaption>
+  </figure>
+
+  <p>While the two maps were made with very different assumptions, they still agree. The flux predicted by TARDIS correlates with the Wiener map with a Pearson coefficient of 0.86, and the cosmic web classifications from the two agree with a coefficient of 0.83, with no significant bias. Where they differ is also of interest, as the gas can deviate from the simple model on which TARDIS relies (for example near forming galaxies).</p>
+
+  <p>The map contains the known structures in this field. A protocluster at $z\approx2.1$, first found in ZFOURGE photometry, lies entirely inside the volume. Around $z\approx2.45$, protoclusters at $z=2.44$ and $2.47$ and an X-ray-detected cluster at $z=2.51$ appear to form a single connected structure between $2.44&lt;z&lt;2.52$. This region overlaps the Hyperion proto-supercluster found in VUDS <a href="#ref-hyp">[6]</a>. The $z=2.51$ cluster alone has been estimated to grow into a cluster of about $2\times10^{15}\,M_\odot$ by today.</p>
+
+  <h3 id="explore">Explore it in 3D</h3>
+  <p>Thomas Müller (MPIA) built an interactive 3D viewer for the DR2 Wiener map, with galaxies from the redshift surveys overlaid. Drag to rotate. It loads from MPIA's server and is fairly heavy, so it only starts when you ask.</p>
+
+  <div class="wide embed" id="clamato-embed">
+    <button type="button" data-src="https://scivis.mpia.de/projects/ClamatoWeb/clamato_vol.html"><span>Load the interactive map</span></button>
+    <p><a href="https://scivis.mpia.de/projects/ClamatoWeb/clamato_vol.html" target="_blank" rel="noopener">Open it in a new tab</a> for a full-screen view.</p>
+  </div>
+
+  <p>There is also a <a href="https://bit.ly/clamatoDR2">3D video of the DR2 cosmic web</a> (red nodes, yellow filaments, blue sheets). The reduced spectra, forest pixels, Wiener maps and TARDIS density fields are all public on <a href="https://doi.org/10.5281/zenodo.7524313">Zenodo</a>.</p>
+</section>
+
+
+<h2>Limitations</h2>
+
+<ul>
+  <li><b>The gas model we use in TARDIS is simple.</b> The fluctuating Gunn–Peterson approximation, $\tau=A(1+\delta)^\beta$, breaks down in and around haloes where the gas gets heated by galaxies, so scales below about 1 $h^{-1}$Mpc are out of reach. Because the forest saturates, the reconstructed power is also too low on most scales, especially when sightlines are sparse.</li>
+  <li><b>The galaxy model is even simpler.</b> TARDIS II uses a linear plus quadratic bias and does not model redshift errors. The selection function is the hardest part, which is why DR2 uses only zCOSMOS.</li>
+  <li><b>Continuum errors are only partly modelled in our setup.</b> In TARDIS I and II, they are added to the noise budget as additional gaussian noise. A full treatment would allow correlated errors along each sightline (i.e. off-diagional noise covariance elements).</li>
+  <li><b>Cosmology and astrophysics are fixed in our runs.</b> The cosmology, the gas parameters $A$ and $\beta$, and the galaxy bias are not fitted alongside the field. A joint fit of all these parameters is theoretically possible and being explored (see platypus <a href="#ref-platypus">[9]</a>).</li>
+  <li><b>A MAP map has no error bars.</b> It is the single most probable field, not a distribution. Error bars require sampling around it, for example with Hamiltonian Monte Carlo, which needs many more evaluations of the forward model. Again, we are working on this with platypus <a href="#ref-platypus">[9]</a>.</li>
+</ul>
+
+
+<h2>What comes next</h2>
+
+<p>Lyman-$\alpha$ tomography will grow considerably with the Subaru Prime Focus Spectrograph (PFS) galaxy evolution survey, which will observe forest sightlines and galaxy redshifts in the same volume at CLAMATO's sightline density, over a much larger area. This will allow moving our analysis from proof of concept to a regime where we can provide (hopefully tight) cosmological constraints.</p>
+
+<p>On the modelling side, the obvious step is to replace particle-mesh gravity and the Gunn–Peterson approximation with a differentiable hydrodynamics code <a href="#ref-dh">[7]</a>, so the gas is simulated rather than painted on. This is the same code that we used to <a href="../tycho/">re-run Tycho's supernova</a>. The fit stays the same, with a different simulation inside it:</p>
+
+<figure class="wide">
+  <video data-auto src="media/hydro_recon.mp4" poster="media/hydro_recon.jpg" width="1054" height="1129" muted loop playsinline controls preload="metadata" aria-label="Truth and reconstruction of initial conditions and gas energy density in an 8 Mpc/h box; the reconstructed initial conditions sharpen over 96 iterations while the energy density converges to the truth."></video>
+  <figcaption>The same reconstruction loop with a differentiable hydrodynamics code, in a small 8 $h^{-1}$Mpc test box. The fit is to the final gas energy density (right). The reconstructed initial conditions (left) sharpen over the iterations.</figcaption>
+</figure>
+
+
+<h2>References</h2>
+<ol class="refs">
+  <li id="ref-lee14">Lee et al. 2014, <a href="https://arxiv.org/abs/1409.5632">Lyman-alpha forest tomography from background galaxies: the first megaparsec-resolution large-scale structure map at z&gt;2</a>. ApJL 795, L12.</li>
+  <li id="ref-dr1">Lee et al. 2018, <a href="https://arxiv.org/abs/1710.02894">First data release of the COSMOS Lyman-Alpha Mapping And Tomography Observations: 3D Lyman-α forest tomography at 2.05 &lt; z &lt; 2.55</a>. ApJS 237.</li>
+  <li id="ref-dr2">Horowitz et al. 2022, <a href="https://arxiv.org/abs/2109.09660">Second data release of the COSMOS Lyman-alpha Mapping and Tomographic Observation: the first 3D maps of the detailed cosmic web at 2.05 &lt; z &lt; 2.55</a>. ApJS, <a href="https://doi.org/10.3847/1538-4365/ac982d">doi:10.3847/1538-4365/ac982d</a>.</li>
+  <li id="ref-t1">Horowitz et al. 2019, <a href="https://arxiv.org/abs/1903.09049">TARDIS paper I: a constrained reconstruction approach to modeling the z ~ 2.5 cosmic web probed by Lyman-α forest tomography</a>. ApJ 887, 61.</li>
+  <li id="ref-t2">Horowitz, Zhang, Lee &amp; Kooistra 2021, <a href="https://arxiv.org/abs/2007.15994">TARDIS paper II: synergistic density reconstruction from Lyman-α forest and spectroscopic galaxy surveys with applications to protoclusters and the cosmic web</a>. ApJ 906, 110.</li>
+  <li id="ref-hyp">Cucciati et al. 2018, <a href="https://arxiv.org/abs/1806.06073">The progeny of a cosmic titan: a massive multi-component proto-supercluster in formation at z = 2.45 in VUDS</a>. A&amp;A 619, A49.</li>
+  <li id="ref-dh">Horowitz &amp; Lukić 2025, <a href="https://arxiv.org/abs/2502.02294">Differentiable cosmological hydrodynamics for field-level inference and high dimensional parameter constraints</a>. MNRAS.</li>
+  <li id="ref-fastpm">Feng et al. 2016, <a href="https://arxiv.org/abs/1603.00476">FastPM: a new scheme for fast simulations of dark matter and haloes</a>.</li>
+  <li id="ref-platypus">Horowitz, Nagamine, Lee &amp; Oku 2026, <a href="https://arxiv.org/abs/2612.16179">platypus: cosmological field level inference and rapid mock generation for the Ly&alpha; forest</a>.</li>
+  <li id="ref-latis">Newman et al. 2025, <a href="https://arxiv.org/abs/2510.08815">LATIS data release: ~4200 spectra of z ~ 2–3 galaxies, redshifts, and intergalactic medium tomography maps</a>. ApJS 281, 32.</li>
+</ol>
+
+</main>
+
+<footer>Spectra: W. M. Keck Observatory / CLAMATO. Forest animation: Andrew Pontzen. 3D viewer: Thomas Müller (MPIA).</footer>
+
+<script src="vendor/katex/katex.min.js"></script>
+<script src="vendor/katex/auto-render.min.js"></script>
+<script src="js/sightline.js"></script>
+<script src="js/post.js"></script>
+</body>
+</html>

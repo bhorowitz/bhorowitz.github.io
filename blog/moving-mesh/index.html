@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A mesh that moves with the matter</title>
+<meta name="description" content="Particle-mesh gravity spends most of its cells on empty space. A moving mesh keeps the same number of cells but moves them onto the structures, which keeps every array a fixed shape and so works with JAX, GPUs and gradients.">
+<meta property="og:title" content="A mesh that moves with the matter">
+<meta property="og:description" content="Moving-mesh particle-mesh gravity in JAX: fixed array shapes, adaptive resolution, and a multigrid solver that is faster than the FFT on GPUs.">
+<meta property="og:image" content="https://bhorowitz.github.io/blog/moving-mesh/media/hero.jpg">
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="hero"><div>
+  <div>
+    <p class="back-link"><a href="../">Benjamin Horowitz's blog</a></p>
+    <h1>GPU-Accelerated Moving Mesh Simulations</h1>
+    <p>The simplest way to compute gravity in a simulation of the universe is to lay a fixed grid over the box. It is fast, but most of its cells cover nearly empty space. Codes that refine the grid where the matter is are more accurate, but their size changes with the data, which suits neither GPUs nor automatic differentiation.</p>
+    <p>A third option, from the 1990s, is to keep the number of cells fixed and <em>move</em> them. I.e. keep the topology of the mesh fixed but change its metric. This post explains how that works, why it needs a different Poisson solver, and what it can do for <a href="#merger">colliding haloes</a>, <a href="#cosmo">a cosmological volume</a> and <a href="#hydro">gas</a>. We will also show how we can learn an optimal mesh deformation.</p>
+    <p class="by">Benjamin Horowitz, July 2026</p>
+  </div>
+  <figure>
+    <img src="media/hero.jpg" width="1125" height="545" alt="Left: a square grid whose lines bend and crowd together along thin filaments and knots of dark matter. Right: the same slab as a density map, with bright knots joined by filaments.">
+    <figcaption>A cosmological simulation at the present day with a moving mesh. Left: one layer of the mesh (every second line), which has compressed onto the filaments and haloes. Right: the density in the same slab. The box is 25 $h^{-1}$Mpc across.</figcaption>
+  </figure>
+</div></header>
+
+<main>
+
+<h2>Gravity on a grid</h2>
+
+<p>A cosmological n-body simulation follows millions to billions of particles, all evolving under self-gravity. Brute force gravity calculation, i.e. adding up every pair, takes a time proportional to the square of the number of particles, which is far too slow for large volume and/or high resolution simulation. The <em>particle-mesh</em> (PM) method instead goes through a grid:</p>
+
+<figure class="wide">
+  <ol class="chain">
+    <li><b>Deposit</b>Spread each particle's mass over the nearest grid cells</li>
+    <li><b>Solve</b>Find the gravitational potential from Poisson's equation, $\nabla^2\phi = 4\pi G\rho$</li>
+    <li><b>Differentiate</b>Take the gradient of the potential to get the force on the grid</li>
+    <li><b>Interpolate</b>Read the force back at each particle's position</li>
+    <li><b>Move</b>Update the velocities, then the positions, and repeat</li>
+  </ol>
+</figure>
+
+<p>On a periodic box, the Poisson equation can be solved efficiently with a fast Fourier transform (FFT), which takes a time proportional to $N\log N$ for $N$ cells. Every step does the same operations on arrays of the same size. This makes PM a good fit for GPUs and for JAX, which compiles a fixed sequence of array operations and differentiates it automatically. Codes such as FastPM <a href="#ref-fastpm">[1]</a> and FlowPM <a href="#ref-flowpm">[2]</a> use this to run the whole simulation backwards for gradients, which is how we <a href="../tardis/">reconstructed the initial conditions of the CLAMATO volume</a>.</p>
+
+<h2>Most of the cells are wasted</h2>
+
+<p>A PM code cannot resolve anything smaller than a grid cell, and every cell is the same physical size. Unfortunately for computation (although fortunately for us as humans), the universe is not uniform. By the present day, most of the mass sits in haloes and filaments that fill a tiny fraction of the volume, while most of the volume is nearly empty voids. A fixed grid gives the voids, where little happens, the same resolution as the haloes, where most of the interesting physics (like galaxy formation) occures.</p>
+
+<p>The obvious fix, a finer grid, is very expensive. In three dimensions, halving the cell size costs eight times the memory and more than eight times the work since the timestep of the simulation needs to shrink as well. Most of that work is again spent on the voids.</p>
+
+<h3>Refining where the mass is</h3>
+
+<p>Large simulation codes solve this by adding resolution only where it is needed. There are two main approaches:</p>
+
+<ul>
+  <li><b>TreePM</b> codes (such as GADGET) use the mesh only for long-range forces. Forces between nearby particles are added with a tree, which groups distant particles into ever larger boxes.</li>
+  <li><b>Adaptive mesh refinement</b> (AMR) codes (such as RAMSES and ART <a href="#ref-art">[3]</a>) split a cell into eight smaller ones whenever it holds too much mass, and solve Poisson's equation on the nested grids.</li>
+</ul>
+
+<p>Both work very well on CPUs. They are much harder to use with JAX, for three reasons:</p>
+
+<ul>
+  <li><b>The array shapes depend on the data and evolution.</b> JAX compiles a function for fixed array sizes. The number of tree nodes or refined cells changes as structures form, so a JAX code must either recompile, or reserve memory for the worst case and waste most of it.</li>
+  <li><b>The memory access is irregular.</b> Walking a tree means following pointers and branching, while GPUs are fastest when neighbouring threads do the same thing to neighbouring memory.</li>
+  <li><b>Refinement is a yes-or-no decision.</b> A cell is split or it is not. Small changes to the initial conditions can flip that decision, so the result is not a smooth function of the input, and its gradient is not useful.</li>
+</ul>
+
+<p>None of these are impossible to work around. In <a href="../gravity-backwards/">another post</a> we differentiated through a tree code, but this required rethinking how the tree is traversed and implementing the method in CUDA rather than JAX. A moving mesh, i.e. a topologically cartesian mesh than deforms under some source term, avoids all of these problems at the cost of additional computation.</p>
+
+
+<h2 id="mm">A mesh that moves</h2>
+
+<p>The idea comes from Ue-Li Pen's moving-mesh PM code <a href="#ref-pen95">[4]</a>. The mesh keeps its number of cells and its connections, so every array stays the same shape. What changes is where the cells are in space. Cells move towards the dense regions and shrink, and the cells in the voids grow to make room.</p>
+
+<p>Each grid point has a fixed label $\boldsymbol\xi$, its position in the original uniform grid, and a physical position $\mathbf x$. The two are related by the gradient of a single scalar field, the <em>deformation potential</em> $\psi$:</p>
+
+$$
+\mathbf x = \boldsymbol\xi + \nabla_{\!\xi}\,\psi(\boldsymbol\xi).
+$$
+
+<p>Writing the displacement as a gradient means the mesh cannot twist. It can be compressed and sheared, but neighbouring cells stay neighbours. Everything else follows from the matrix of derivatives $A = I + \nabla\nabla\psi$. Its determinant $\sqrt g = \det A$ is the volume of a cell compared with the original. As long as all eigenvalues of $A$ stay positive, no cell turns inside out.</p>
+
+<dl class="eqs">
+  <dt>Density</dt><dd>$\rho = m/\sqrt g$, where $m$ is the mass deposited in a cell. The deposit is done in the uniform $\boldsymbol\xi$ coordinates, exactly as in ordinary PM.</dd>
+  <dt>Gravity</dt><dd>Poisson's equation becomes $\frac{1}{\sqrt g}\,\partial_a\!\left(\sqrt g\, g^{ab}\,\partial_b\phi\right) = 4\pi G\rho$, with $g = A^{\mathsf T}\!A$. This is the Laplacian written in the curved coordinates of the mesh, with coefficients that vary from cell to cell.</dd>
+  <dt>Mesh motion</dt><dd>$\nabla^2_\psi\,\dot\psi = \kappa\,\big(m_{\rm init} - \sqrt g\,\rho\big)$: cells holding more than their starting mass are pulled in, and cells holding less are let out. $\nabla^2_\psi$ is the same curved-coordinate Laplacian as for gravity. The gain $\kappa$ sets how quickly the mesh responds.</dd>
+  <dt>Limiters</dt><dd>The mesh step is reduced if any cell would become too small or too skewed, so that the mesh stays well behaved.</dd>
+</dl>
+
+<p>Each time step therefore requires solves two elliptic equations on the same grid: one for the gravitational potential and one for the mesh motion. The particles are then moved relative to the moving grid.</p>
+
+<h3 id="play">Try it: three ways to use 1,024 cells</h3>
+
+<p>The demo below covers the same three haloes with a fixed grid, a refinement tree and a moving mesh. Drag a halo to move it. In moving mode, you can see how the mesh compression factor changes the grid.</p>
+
+<div id="playground" class="mm wide"></div>
+
+<ul>
+  <li><b>Compare the cells on the haloes.</b> The fixed grid puts 77 of its 1,024 cells on them. The moving mesh, with the same 1,024 cells, puts about three times as many there. The tree puts even more, but needs about twice as many cells in total to do it.</li>
+  <li><b>Drag a halo in tree mode.</b> The cell count changes as you drag. In JAX, every new count would mean a recompile or a padded array. The moving mesh's count never changes.</li>
+  <li><b>Lower the smallest cell allowed.</b> This is the limiter. Cells crowd further into the haloes, and the cells around them become more stretched. Real codes set this limit with care, because very distorted cells make the Poisson solve less accurate.</li>
+  <li><b>Lower how strongly cells follow the mass.</b> At zero the mesh relaxes back to the fixed grid. In between, it compromises. Which value is best is a choice; we return to this <a href="#learn">below</a>.</li>
+</ul>
+
+<p class="note">Simplifications in the demo: it is 2D with an analytic density instead of particles, it moves the mesh using the ordinary Laplacian rather than the curved one, and it computes no gravity. The tree refines any square holding more mass than one cell of the fixed grid.</p>
+
+<h2>A solver for a curved mesh</h2>
+
+<p>The FFT solves Poisson's equation quickly because, on a uniform periodic grid, each Fourier mode is independent. On a moving mesh, the coefficients change from cell to cell, the modes mix, and the FFT no longer works. The moving mesh needs a solver that only uses the local structure of the grid.</p>
+
+<p><em>Geometric multigrid</em> does this. A few cheap smoothing sweeps remove the error that varies from cell to cell. The error that varies slowly is passed to a coarser grid, where it varies quickly again and is smoothed there, and so on down a hierarchy of grids. One pass down and back up, a <em>V-cycle</em>, reduces the error by a roughly fixed factor, whatever the size of the grid. The total work is proportional to the number of cells. Each sweep only exchanges data between neighbouring cells, while a distributed FFT has to exchange data between all GPUs at once.</p>
+
+<p>Multigrid was used in early cosmological codes, Pen's included, but FFTs replaced it because they scaled better on the supercomputers of the time. In the paper <a href="#ref-paper">[5]</a>, we found that the balance has shifted back on GPUs, even for the ordinary fixed grid. Gravity changes little from one step to the next, so the previous step's potential, scaled by the growth of structure, is a good first guess. From there, a single V-cycle gives a usable answer, and two give a field very close to the FFT result.</p>
+
+<div id="timing" class="chart"></div>
+<p class="note" style="max-width:46rem;margin:.6rem auto 0">Measured on NERSC Perlmutter (NVIDIA A100 GPUs), from Table 2 of the paper. Two warm V-cycles bring the field to within about 0.1% of the FFT result in power, and cost about 20% to 50% more than one.</p>
+
+<p>On a $2048^3$ mesh, the one-cycle multigrid solve on 32 GPUs took 22.5 GPU-seconds per step. The FFT needed 64 GPUs just to fit in memory, and took 45.2 GPU-seconds. Multigrid halves the cost of the gravity step on a fixed mesh, and it is also the solver that makes the moving mesh possible. On the moving mesh, the varying coefficients make each solve harder, and about six warm-started V-cycles are needed per solve.</p>
+
+
+<h2 id="merger">Two haloes colliding</h2>
+
+<p>The first test is two haloes of dark matter that fall into each other and merge. The mesh starts uniform and gathers around each halo as it contracts. As the haloes approach, the cells crowd into a band along the line of collision.</p>
+
+<figure class="wide vid-frame">
+  <video data-auto src="media/merger.mp4" poster="media/merger.jpg" width="990" height="452" muted loop playsinline controls preload="metadata" aria-label="Left: a square mesh whose lines gather around two blobs and then into a single horizontal band as they merge. Right: black and orange particle clouds that merge into one."></video>
+  <figcaption>Two haloes merging. Left: one layer of the mesh in physical space. Right: the particles at their physical positions (black) and at their mesh coordinates $\boldsymbol\xi$ (orange), which is where the solver sees them.</figcaption>
+</figure>
+
+<p>The mesh compresses along the axis of the collision more than across it. Because each cell is free to change shape, the mesh can resolve a flattened structure finely in one direction without spending cells on the other two. At a certain point, limiters based on the volume element activate and prevent further compression. </p>
+
+
+<h2 id="cosmo">A cosmological volume</h2>
+
+<p>The main motivating application is a cosmological volume. We started from the initial conditions of a CAMELS simulation <a href="#ref-camels">[6]</a> (a 25 $h^{-1}$Mpc box) and ran it to the present day. The mesh follows the cosmic web as it forms. Cells crowd into the filaments and haloes and stretch over the voids, with the most compressed cells at the knots where filaments meet.</p>
+
+<figure class="wide vid-frame">
+  <video data-auto src="media/cosmo.mp4" poster="media/cosmo.jpg" width="1126" height="560" muted loop playsinline controls preload="metadata" aria-label="Left: a grid that starts square and bends to follow a network of thin filaments and knots. Right: a density map in which the same filaments and bright knots grow over time."></video>
+  <figcaption>The CV0 volume with a $128^3$ moving mesh, from early times to $z=0$ in 256 steps. Left: one layer of the mesh (every second line) and the particles. Right: the density in a slab at physical positions.</figcaption>
+</figure>
+
+<p>We compared moving and static runs with the same number of particles against the original high-resolution CAMELS run. Raising the static resolution improves the agreement, as expected. With the same nominal number of cells, the moving mesh recovers considerably more of the small-scale structure, and more of the densest regions, than the static mesh. The cost is more work per step: building the metric, applying the limiters, and two solves with varying coefficients instead of one FFT.</p>
+
+<h3>Gradients through a moving mesh</h3>
+
+<p>The whole simulation, mesh included, can be differentiated with some care. The limiters are on/off decisions, so their gradient is taken as if they were not there (a <em>straight-through</em> estimate). The multigrid solves are differentiated with an adjoint solve rather than by recording every V-cycle (which would be very memory intensive). The gradient agrees with a finite-difference check to better than 1%, even with the densest cells compressed to about 15% of their original volume.</p>
+
+<p>As a first test, we fitted the initial conditions of the CV0 volume to its final density, as in a reconstruction:</p>
+
+<div class="stats">
+  <div><b>0.97</b>cross-correlation of the fit with the true density, the best value, at moderate deformation</div>
+  <div><b>&gt; 0.95</b>cross-correlation kept with the densest cells compressed to about a sixth of their volume</div>
+  <div><b>0.95 vs 0.78</b>fraction of the true amplitude recovered near the smallest scales, moving mesh against static mesh</div>
+</div>
+
+<p>The static mesh undershoots the highest peak in the density by about 10%. The moving mesh recovers it to within a few percent.</p>
+
+
+<h2 id="hydro">Gas, too</h2>
+
+<p>Gravity is not the only reason to move the mesh. Most of the ordinary matter in the universe is gas, and grid-based hydrodynamics codes have a well-known problem; whenever gas flows from one cell to the next, it is slightly smeared out (<em>numerical diffusion</em>). A cloud that moves across many cells loses its sharp edges, even if nothing physical perturbs it. Codes such as AREPO avoid this by moving their cells with the gas (i.e. in smoothed particle hydrodynamics, SPH, and its variants), but their cells are irregular, and the number of neighbours changes from cell to cell.</p>
+
+<p>A moving mesh with fixed connections is a middle ground between static mesh and full SPH. If the mesh moves roughly with the gas, less gas has to cross between cells, while the arrays keep their shape. Pen extended his code to hydrodynamics in this way <a href="#ref-pen98">[7]</a>. The demo below shows the effect in 1D. A cloud of gas is carried around a periodic box by a standard second-order scheme, on a fixed grid and on a grid moving at some fraction of the gas speed.</p>
+
+<div id="advect" class="mm wide"></div>
+
+<p>On the fixed grid, the narrow cloud loses about half of its height in six laps. A grid moving at 90% of the gas speed keeps about two thirds of it, and at the gas speed the cloud is carried unchanged, because no gas has to cross between cells. In more than one dimension the mesh cannot follow the gas exactly. The mesh velocity is a gradient, $\nabla\dot\psi$, and in practice the mesh follows the mass rather than the velocity. Some gas still crosses between cells, but much less than on a fixed grid.</p>
+
+<h3>A blast wave in 2D</h3>
+
+<p>A standard test for a hydrodynamics code is the Sedov–Taylor blast wave.  Energy released at a point drives a circular shock into uniform gas, and the analyical solution is known exactly. This model is commonly used for shocks like from terrestial explosives or astrophysical supernova. The swept-up gas piles into a thin, dense shell behind the shock: for a strong shock in a monatomic gas, the density there should reach four times the background. A static grid smears this shell over a few cells, so its peak falls short.</p>
+
+<figure class="wide">
+  <video data-auto src="media/sedov.mp4" poster="media/sedov.jpg" width="1400" height="656" muted loop playsinline controls preload="metadata" aria-label="Two panels of an expanding ring of dense gas. Left: the mesh lines spread out inside the ring and crowd into it, and the ring is thin and bright. Right: a uniform grid, with a wider and dimmer ring."></video>
+  <figcaption>A Sedov–Taylor blast wave on a moving mesh (left) and on a static mesh with the same number of cells (right), coloured by gas density, with the mesh lines overlaid. Above each panel: the mean density in the shell, and the smallest cell area relative to the original ($\sqrt g$).</figcaption>
+</figure>
+
+<p>The mesh empties the hot, thin interior of the blast and gathers its cells onto the shell, compressing them to about 60% of their original area. The shell comes out thinner and denser: at the end of the run its mean density is 2.83, against 2.31 on the static mesh. At this resolution both are still well below the exact peak of 4, but the moving mesh maintains a much more faithful profile.</p>
+
+<h3>Gas and gravity together</h3>
+
+<p>We can combine both the hydrodynamical and gravitational forcing on the mesh for a cosmological hydrodynamical simulation. The run below follows the gas in a cosmological volume from $z=127$ to the present day, with gravity, hydrodynamics and radiative heating/cooling all on one moving mesh. The same cells resolve the gravitational collapse and carry the gas, so the resolution follows the filaments and haloes for both.</p>
+
+<figure class="wide">
+  <video data-auto src="media/cosmo_hydro.mp4" poster="media/cosmo_hydro.jpg" width="1400" height="676" muted loop playsinline controls preload="metadata" aria-label="Two panels of a cosmological box drawn cell by cell. Left: gas density, which starts nearly uniform and grows into a web of bright filaments and knots. Right: gas temperature, with the filaments and knots heating to about a million degrees while the voids stay cold."></video>
+  <figcaption>A cosmological run with gravity, hydrodynamics and heating/cooling on a moving mesh, from $z=127$ to $z=0$. Every cell is drawn. Left: gas density relative to the mean. Right: gas temperature. The gas falling onto filaments and haloes is shock-heated to $10^5$–$10^6$ K, while the expanding voids cool. The edges of the box are wavy because every cell is drawn at its moved position, including those at the edge. The physics itself is periodic.</figcaption>
+</figure>
+
+<p>The next step is to make this part of our differentiable hydrodynamics code <a href="#ref-dh">[8]</a><a href="#ref-dh2">[9]</a>, which we used to <a href="../tycho/">re-run Tycho's supernova</a>, and to take gradients through the full run. That would give a code that resolves the gas in haloes and filaments, keeps fixed array shapes, and can be differentiated from start to finish: the forward model that <a href="../tardis/">TARDIS</a>-style reconstructions of the gas need.</p>
+
+
+<h2 id="learn">Learning where to put the mesh</h2>
+
+<p>So far, the mesh follows hand-written hueristic rules. Aim for equal mass per cell, with a chosen gain, a chosen amount of smoothing and chosen limits. The rule is reasonable but not necessarily optimal depending on late-time metrics. The two runs below start from the same initial conditions and differ only in how strongly the mesh responds.</p>
+
+<div class="duo wide">
+  <figure>
+    <video data-auto src="media/gain_strong.mp4" poster="media/gain_strong.jpg" width="452" height="452" muted loop playsinline controls preload="metadata" aria-label="A mesh that deforms strongly, with large cells in the voids and tight clusters of cells on dense regions."></video>
+    <figcaption>Strong mesh response: large cells in the voids, and cells gathered onto the densest structures.</figcaption>
+  </figure>
+  <figure>
+    <video data-auto src="media/gain_weak.mp4" poster="media/gain_weak.jpg" width="452" height="452" muted loop playsinline controls preload="metadata" aria-label="A mesh that stays close to square, with only gentle bending around the dense regions."></video>
+    <figcaption>Weak mesh response: the same initial conditions, and a mesh that stays close to uniform.</figcaption>
+  </figure>
+</div>
+
+<p>The blast wave shows the same choice for gas. A mesh driven by density alone puts its smallest cells just <em>inside</em> the shell, behind the shock. Adding a term that depends on the gas velocity moves the resolution outward, onto the shock itself. At moderate strength this gives the sharpest shell of all the runs. Made too strong, it pushes the refinement past the shock, and the shell is shifted and smeared.</p>
+
+<figure class="wide">
+  <img src="media/sedov_drive.png" width="1830" height="1260" loading="lazy" alt="Four line plots comparing a static mesh with four ways of driving the mesh, at the same time in the blast wave: radial density, a zoom on the shell, radial pressure, and cell size against radius.">
+  <figcaption>The blast wave at $t = 0.05$ on a $96^2$ grid, with the mesh driven by density alone or with an added velocity term of strength $c$. Top: radial density, and a zoom on the shell (dashed line: the exact shock radius). Bottom left: pressure. Bottom right: cell size relative to the uniform grid, where values below 1 mean finer cells. The $c = 1$ drive puts its finest cells at the shock and gives the highest shell density.</figcaption>
+</figure>
+
+<p>Because the simulation, including the mesh, is differentiable, the rule itself can be tuned with gradients. The mesh is fully described by $\psi$, so any rule that produces a $\psi$ is valid, as long as the limiters keep the cells within bounds. Some options are:</p>
+
+<ul>
+  <li><b>Fit the few constants.</b> Choose the gain, smoothing and limits that minimise the error against a high-resolution run at a fixed cost.</li>
+  <li><b>Learn the source term.</b> Replace the right-hand side of the mesh equation with a small neural network that sees the local density and tidal field. It could, for example, learn to move cells into a region <em>before</em> it collapses, rather than after.</li>
+  <li><b>Refine for the measurement, not the mass.</b> Equal mass per cell suits haloes. The Lyman-$\alpha$ forest, however, is most sensitive to the low-density gas in filaments and voids. For a <a href="../tardis/">TARDIS</a>-style reconstruction, the best mesh might put more cells in exactly the places that the equal-mass rule empties.</li>
+</ul>
+
+<p>In each case the target would be the quantity we care about: a statistic of the simulation, or the accuracy of an inference, at a fixed number of cells. We have not tried this yet.</p>
+
+
+<h2>Limitations</h2>
+
+<ul>
+  <li><b>The limiters need tuning.</b> The maximum compression, maximum skew, source smoothing and mesh gain are numerical choices, and still need systematic calibration.</li>
+  <li><b>The gain in resolution is moderate.</b> Cells compressed to a sixth of their volume are less than twice as fine in each direction. AMR codes add many levels of refinement, each halving the cell size. The moving mesh is not a direct replacement for higher resolution, but a way to make better use of a fixed budget.</li>
+  <li><b>Each step costs more.</b> The metric, the limiters and two solves with varying coefficients are more work than one FFT.</li>
+</ul>
+
+<p>Development versions of the code are on GitHub (<a href="https://github.com/bhorowitz/MMMM">MMMM</a> and <a href="https://github.com/bhorowitz/JaxPM">JaxPM</a>). Final versions will be released with the published paper.</p>
+
+
+<h2>References</h2>
+<ol class="refs">
+  <li id="ref-fastpm">Feng et al. 2016, <a href="https://arxiv.org/abs/1603.00476">FastPM: a new scheme for fast simulations of dark matter and haloes</a>. MNRAS 463, 2273.</li>
+  <li id="ref-flowpm">Modi, Lanusse &amp; Seljak 2021, <a href="https://arxiv.org/abs/2010.11847">FlowPM: distributed TensorFlow implementation of the FastPM cosmological N-body solver</a>.</li>
+  <li id="ref-art">Kravtsov, Klypin &amp; Khokhlov 1997, Adaptive Refinement Tree: a new high-resolution N-body code for cosmological simulations. ApJS 111, 73.</li>
+  <li id="ref-pen95">Pen 1995, <a href="https://arxiv.org/abs/astro-ph/9704258">A linear moving adaptive particle-mesh N-body algorithm</a>. ApJS 100, 269.</li>
+  <li id="ref-paper">Horowitz 2026, <a href="https://arxiv.org/abs/2607.10983">Fast(er)PM and moving mesh: JAX-native geometric multigrid methods</a>.</li>
+  <li id="ref-camels">Villaescusa-Navarro et al. 2021, <a href="https://arxiv.org/abs/2010.00619">The CAMELS project: cosmology and astrophysics with machine-learning simulations</a>. ApJ 915, 71.</li>
+  <li id="ref-pen98">Pen 1998, A high-resolution adaptive moving mesh hydrodynamic algorithm. ApJS 115, 19.</li>
+  <li id="ref-dh">Horowitz &amp; Lukić 2025, <a href="https://arxiv.org/abs/2502.02294">Differentiable cosmological hydrodynamics for field-level inference and high dimensional parameter constraints</a>. MNRAS 544, 960.</li>
+  <li id="ref-dh2">Horowitz et al. 2025, <a href="https://arxiv.org/abs/2512.13403">diffhydro: inverse multiphysics modeling and embedded machine learning in astrophysical flows</a>.</li>
+</ol>
+
+</main>
+
+<footer>Reference simulation: the CAMELS project. Moving-mesh method after Pen (1995, 1998).</footer>
+
+<script src="vendor/katex/katex.min.js"></script>
+<script src="vendor/katex/auto-render.min.js"></script>
+<script src="js/mesh.js"></script>
+<script src="js/timing.js"></script>
+<script src="js/advect.js"></script>
+<script src="js/post.js"></script>
+</body>
+</html>

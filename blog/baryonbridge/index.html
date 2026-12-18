@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painting gas onto dark matter</title>
+<meta name="claude:search" content="An illustrated science blog post on turning fast dark-matter simulations into the gas of hydrodynamical simulations with a stochastic interpolant. Readers step through a 2D particle-mesh gravity calculation, drag 3D toy paths of one gas cell, move an autoguidance slider, watch volume-rendered films of a cosmological box, and rotate the model and hydro simulation side by side.">
+<meta name="description" content="BaryonBridge turns fast gravity-only simulations into a complex multi-physics hydrodynamical simulations with a score-based diffusion model (stochastic interpolant), and autoguidance puts back the physics it misses.">
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="hero"><div>
+  <div>
+    <p class="back-link"><a href="../">Benjamin Horowitz's blog</a></p>
+    <h1>Painting gas onto dark matter</h1>
+    <p>Simulating the gas distribution and properties in a small portion of the universe takes thousands of CPU hours. Simulating only its dark matter at coarse resolution only takes seconds on a GPU. BaryonBridge learns to turn the second into the first in about a 90 seconds, and estimate the uncertainty in the field.</p>
+    <p>You can <a href="#pm">watch gravity being computed</a>, <a href="#bridge">play with the bridge</a>, or <a href="#turn">explore a box of cosmic gas</a>.</p>
+    <p class="by">Benjamin Horowitz, July 2026</p>
+  </div>
+  <figure>
+    <img data-anim src="media/hero.webp" data-still="media/hero.jpg" width="640" height="580" alt="Animation: a transparent cube with a magenta web of dark matter dissolves into noise, which settles into a blue web of gas with orange-white clouds of hot gas around its knots.">
+    <figcaption>BaryonBridge at work on a cube of simulated universe, 25 Mpc/h (about 115 million light-years) across. It starts from the dark matter (magenta), passes through noise, and ends on one possible version of the gas. Blue is the denser gas of the filaments/nodes in the cosmic web. Orange and white is hot gas hotter (with temperature around a million degrees) heated by shocks, exploding stars, and black hole accretion in the galaxies.</figcaption>
+  </figure>
+</div></header>
+
+<main>
+
+<h2>Why the gas is the hard part</h2>
+
+<p>Most of the matter in the universe is dark matter, which (as far as we can tell) feels only gravity. About a sixth is ordinary baryonic matter, mostly free gas not collapsed into stars or planets. This free gas falls along with the dark matter into a web of sheets, filaments and halos. On the way it is compressed, heated by shock waves, and in the halos it forms galaxies. In young galaxies, there is a burst of star formation resulting in many supernovae, which drives a feedback processes that push hot gas outside the galaxies. This gas is then not available for new stars to form, until it cools and is pulled back to the galaxy to form more stars. This "Baryon cycle" is critical to understand to learn how galaxies form/evolve and how that impacts measurements of the cosmos.</p>
+
+<p>Since we can't directly observe dark matter (yet), all signals we see from cosmological surveys are impacted (either directly or indirectly) by the nature of the cosmic gas. Two direct probes of this hot gas are the focus for this project:</p>
+
+<ul>
+  <li><b>The Lyman-α forest.</b> Light from distant quasars and galaxies passes through the gas between the galaxies, and neutral hydrogen absorbs it at a wavelength set by its distance. Its spectrum becomes a forest of absorption lines. How much is absorbed depends on the gas temperature, so the forest needs both the neutral hydrogen and the temperature at redshift $z=\sim 2$.</li>
+  <li><b>The Sunyaev–Zel'dovich effect.</b> Hot electrons in galaxy clusters scatter the photons in the cosmic microwave background to higher energy and leave a shadow, $y\propto\int n_e T\,dl$. It is dominated by gas above a million degrees. To estimate this signal, we need gas density and temperature today, at $z=0$.</li>
+</ul>
+
+<p>Using these two probes to measure the universe means comparing them with many simulated universes, each with different cosmology and different galaxy physics. Simulations that include the gas evolution and nessisary feedback physics are significantly more expensive than gravity-only ones, while gravity-only ones can be made very cheap with approximate solvers. This leads to the goal of trying to simulate only the dark matter, which sets the cosmic web backbone of the universe, and use machine learning to infer the rest.</p>
+
+<h3>The training data</h3>
+
+<p>Learning this complex distribution takes many samples. CAMELS <a href="#ref-camels">[1]</a> provides a thousand hydrodynamical simulations with the IllustrisTNG galaxy model. Each has its own initial conditions and its own values of six numbers: the amount of matter $\Omega_m$, the clumpiness $\sigma_8$, and four strengths of the feedback from supernovae and black hole accretion. We train on 980 of them and judge the models on ten others.</p>
+
+<div class="stats">
+  <div><b>1,000</b> simulations, each a cube 25 Mpc/h across</div>
+  <div><b>33.5 million</b> dark-matter particles and gas cells in each</div>
+  <div><b>3–6 million</b> CPU hours to run them all</div>
+</div>
+
+<h3>What it saves</h3>
+
+<figure style="margin-top:1rem">
+<table>
+  <thead><tr><th>One 25 Mpc/h box</th><th>Cost</th></tr></thead>
+  <tbody>
+    <tr><td>Hydrodynamical simulation (CAMELS)</td><td>3,000–6,000 CPU hours</td></tr>
+    <tr><td>Dark matter only, same code</td><td>about 250 CPU hours</td></tr>
+    <tr><td>BaryonBridge: FastPM, then one guided sample</td><td>about 90 seconds on one V100 GPU</td></tr>
+  </tbody>
+</table>
+<figcaption>The lower hydro cost and the dark-matter cost are for the IllustrisTNG runs <a href="#ref-yamamoto">[7]</a>; the higher one is the average over all CAMELS hydro simulations <a href="#ref-camels">[1]</a>.</figcaption>
+</figure>
+
+<p>While CPU and GPU hours aren't interchangable (sadly), but the gap is signifant. Training adds about 110 GPU hours, once, on top of the simulations it learns from.</p>
+
+<figure class="wide">
+  <ol class="chain four">
+    <li><b>Start</b> The same initial ripples as the hydro simulation, at $z=127$</li>
+    <li><b>Gravity</b> FastPM moves 16.8 million dark-matter particles to $z=2$ or $z=0$</li>
+    <li><b>Bridge</b> A learned stochastic process carries the dark matter to gas density and temperature</li>
+    <li><b>Observe</b> Lyman-α spectra at $z=2$, the SZ effect at $z=0$</li>
+  </ol>
+</figure>
+
+
+<h2 id="pm">Gravity, quickly: FastPM</h2>
+
+<p>The dark matter modeled via nbody simulation as a set of particles that pull on each other via gravity. Adding up every pair individually is far too slow for millions of particles. A particle-mesh code takes a short cut by painting the particles onto a grid, solve Poisson's equation there using fast Fourier transforms, and read the force back at each particle. In Fourier space Poisson's equation is just a division,</p>
+
+$$
+\nabla^2\phi\propto\delta
+\quad\Longrightarrow\quad
+\phi_{\mathbf k}\propto-\frac{\delta_{\mathbf k}}{k^2},
+$$
+
+<p>where $\delta$ is how much denser than average each cell is. So the whole force calculation costs a few fast Fourier transforms along with the original painting. Below is a simple demo is in two dimensions, so that you can see every step, but the calculations match the real implementation.</p>
+
+<div id="pm2d" class="wide"></div>
+
+<p>FastPM <a href="#ref-fastpm">[2]</a> adds one more trick, in the time steps. It sizes each kick and drift so that a step is exact for particles that follow the linear growth of structure. With a handful of steps the largest scales then grow at the right rate, where a standard integrator needs hundreds.</p>
+
+<p>For BaryonBridge we run FastPM from the same initial conditions as the full physics hydro simulations, with 16.8 million particles. Here is box 16 of the validation set, from $z=127$ to today:</p>
+
+<figure class="film box">
+  <img data-anim src="media/fastpm.webp" data-still="media/fastpm.jpg" width="880" height="792" loading="lazy" alt="Animation: a cube with faint ripples develops a web of fine bright filaments and knots while it slowly turns.">
+</figure>
+<figure style="margin-top:-1.6rem"><figcaption>FastPM dark matter in validation box 16, from redshift 127 to 0. Early on the contrast is boosted, by up to 15 times as labeled, so that the first ripples are visible. </figcaption></figure>
+
+<p>From the particles we make four feature fields for the network to learn from; the density, the typical (scalar) speed, the velocity divergence (converging flows heat gas, expanding voids cool it) and the velocity dispersion (large where streams cross inside halos).</p>
+
+
+<h2 id="bridge">From dark matter to gas: a stochastic bridge</h2>
+
+<p>In our simulations, the mapping between dark matter and gas is not one-to-one. Two cells with the same dark matter around them can differ based on their history and environment, for example one lies inside a bubble blown out by a supernova-driven wind and the other does not. So instead of one answer we want the whole distribution $p(\text{gas}\,|\,\text{dark matter})$, and a efficient way to draw samples from it.</p>
+
+<p>Our first attempt at this was HyPhy <a href="#ref-hyphy">[8]</a>, a conditional variational autoencoder. It learned from a single hydrodynamical simulation to turn dark matter into gas in one pass, and drew different versions of the gas by sampling a hidden code. While this worked well for some observables, it struggled to capture larger scale features. BaryonBridge keep the same goal, learns from many simulations with different physics, and replaces the single pass with a gradual sampled path.</p>
+
+<p>In Baryon Bridge we use a stochastic interpolant model, an extension of diffusion models popular in image and video generation tools. Diffusion models draw images by starting from pure noise and removing it step by step. We start from something better than pure noise, a field $x_0$ built from the dark matter itself, the dark-matter density for the gas density and the dark-matter speed for the temperature. Then we connect it to the hydro field $x_1$ with a stochastic interpolant <a href="#ref-si">[3]</a>:</p>
+
+$$
+X_t=(1-t)\,x_0+t^2\,x_1+(1-t)\,W_t,\qquad t\in[0,1],
+$$
+
+<p>where $W_t$ is a random walk on the grid, independent of $x_0$ and $x_1$. At $t=0$ the bridge sits exactly on the dark matter and at $t=1$ exactly on the gas. In between it mixes them with noise, which is loudest early on, when nothing has been decided. Samples come from solving a stochastic differential equation with the same noise,</p>
+
+$$
+dX_t=b_t(X_t)\,dt+(1-t)\,dW_t,\qquad
+b_t(x)=\mathbb E\big[-x_0+2t\,x_1-W_t\;\big|\;X_t=x\big],
+$$
+
+<p>whose solution has the same distribution as the interpolant at every time <a href="#ref-chen">[4]</a>. In particular $X_1$ is a sample of the gas given the dark matter. The core idea is that only the drift $b$ has to be learned. It is a conditional mean, so a network can learn it by plain least squares. Draw a box, a time and a noise, form $X_t$, and regress on the velocity of the interpolant, $-x_0+2t\,x_1-\sqrt t\,\epsilon$.</p>
+
+<h3>A Gaussian cloud becomes a shape</h3>
+
+<p>We'll start with the simplest case of score-based diffusion. The paths begin in a Gaussian distribution and end on a target shape: two clusters, a ring or a small cosmic-web-like graph. When the target is a mixture of Gaussians the drift is known exactly, so no network is needed. Each path is colored by where it ends.</p>
+
+<div id="toy-simple" class="wide"></div>
+
+<p>Turn the noise down to zero and the paths become smooth curves. Turn it up and they wander, but the endpoints fill essentially the same shape. While the noise changes the route, not the model is still able to learn the destination. Here every path starts at a different point, so the noise is optional. In BaryonBridge every sample of a cell starts from the same dark-matter value, and then the noise is the only thing that makes the samples differ.</p>
+
+<h3>One cell, by hand</h3>
+
+<p>To see what the drift does, take a single cell and its gas density/temperature. We give the target three populations; cool gas that essentially follows the dark matter, warm gas heated by shocks, and a rare, thin population of hot bubbles. The mix depends on how much dark matter the cell holds. For a mixture of Gaussians the drift can be written down exactly, so the paths below are what a perfect network would produce.</p>
+
+<div id="toy-bridge" class="wide"></div>
+
+<p>All paths start at the same point, the value read off the dark matter, and fan out to fill the target on the right. Early on the drift points toward the average of everything still possible. Then the noise nudges each path toward one population, and from there the drift carries it to its final target. Things to try in the interactive:</p>
+
+<ul>
+  <li><b>Set the noise to zero.</b> Every path becomes the same path. Starting from a fixed point, a deterministic flow can only give one answer: there is no ensemble without noise.</li>
+  <li><b>Show the regression answer.</b> A network trained to predict the gas directly returns the mean of the target, which for a cell near a halo lies between the cool and the hot gas, where almost no real cell is. This is why "simple" models like direct U-net mapping will miss fine-scale detail and stochastic structure.</li>
+  <li><b>Look at $t=1$.</b> Turn the view to look along the time axis, and compare where the paths end with the colored target.</li>
+</ul>
+
+<h3>The whole box</h3>
+
+<p>The real model does the same thing to two million cells at once in a spatially correlated way, with the drift given by a 3D U-Net of 4.6 million parameters. It sees the current state, the four dark-matter fields and the six simulation parameters. Training takes 27 hours on four V100 (i.e. ancient!) GPUs. A sample takes 100 steps and 41 seconds on one GPU, or 82 with the guidance described below. The noise is not independent from cell to cell. It is correlated on the scale of hot bubbles (using a Matern distribution), so that samples can differ at the scale of larger bubbles and not only in small-scale speckle.</p>
+
+<figure class="wide film">
+  <img data-anim src="media/bridge.webp" data-still="media/bridge.jpg" width="928" height="460" loading="lazy" alt="Animation in two panels. Left: the box goes from a dark-matter web through a noisy blur to a web of gas with hot clouds. Right: a blurry guess of the result sharpens into the same web.">
+</figure>
+<figure class="wide" style="margin-top:-1.6rem"><figcaption>One sample of box 16 at $z=0$, with autoguidance (below). Left: the state $X_t$ the sampler moves through. Right: what the network expects the end to be, $\hat x_1=\mathbb E[x_1\,|\,X_t]$, which follows from the drift. Early guesses are smooth averages with the hot gas spread thin. By $t\approx0.25$ the guess already shows where the large hot regions will be, and the rest of the path sharpens them.</figcaption></figure>
+
+<h2>Too little hot gas, and autoguidance</h2>
+
+<p>The trained models share one flaw: they make too little hot gas! At $z=0$ the volume above a million degrees is too low by ~1.6x. At $z=2$ the model makes only 62% of the gas at $10^{6.2}$–$10^{6.6}$ K. Doubling the number of sampling steps and expanding the model architecture barely effects this gap, and 30,000 more steps of training leave it unchanged.</p>
+
+<p>This failure mode is a classic example of regression to the mean that a least-squares fit makes. Hot bubbles fill a few percent of the volume and are ten to a hundred times hotter than their surroundings, so they are the first thing an imperfect fit smooths away. Image diffusion models have the same symptom, samples that are too typical, and treat it at sampling time with <em>guidance</em>. Autoguidance <a href="#ref-karras">[5]</a> compares the network with a worse version of itself:</p>
+
+$$
+\tilde b_t=b_t+w\left(b_t-b_t^{\rm weak}\right).
+$$
+
+<p>For BaryonBridge, our weak network is the same network early in its training. We save weights after 10,000 of its 45,000 steps. So $b-b^{\rm weak}$ is exactly what the network learned in the rest of its training, and $w>0$ continues in that direction. Because $x_0$ is known, any drift of this interpolant fixes the density of $X_t$, and the guided drift follows the score of the tilted density (<a href="#score">see below</a>)</p>
+
+$$
+\tilde p_t\;\propto\;p_t^{\,1+w}\,\big(p_t^{\rm weak}\big)^{-w}:
+$$
+
+<p>states the trained network finds more likely than the weak one become more likely still. The weak network makes the same mistake more strongly, so the tilt points toward more hot gas.</p>
+
+<h3 id="score">Scores and energies</h3>
+
+<p>Why should adding drifts multiply densities? Because the drift is, apart from terms we already know, the gradient of a log-probability. For a given dark matter $x_0$, write the density of the bridge at time $t$ as a Boltzmann distribution,</p>
+
+$$
+p_t(x)=\frac{e^{-E_t(x)}}{Z_t},\qquad
+s_t(x)=\nabla\log p_t(x)=-\nabla E_t(x).
+$$
+
+<p>$E_t$ is an energy, low where a state is likely, and its gradient $s_t$ is called the score. The constant $Z_t$ is a sum over every possible box of gas and hopeless to compute, but it drops out of the gradient. As with the potential in the FastPM section, only the slope matters to the model. The score is a force that pushes a state downhill, toward likely gas.</p>
+
+<p>Once $x_0$ and $x_1$ are fixed, the only randomness left in $X_t$ is the Gaussian noise. So the score is an average of the noise (Tweedie's formula), and putting it into the drift gives</p>
+
+$$
+s_t(x)=-\frac{\mathbb E\big[W_t\,\big|\,X_t=x\big]}{t\,(1-t)},
+$$
+
+$$
+b_t(x)=-x_0+\frac{2}{t}\big(x-(1-t)\,x_0\big)+{(1-t)(2-t)\,s_t(x)}.
+$$
+
+<p>The first two terms of the drift come from the bridge and contain nothing learned. The drift, the guess of the end $\hat x_1$ and the score all carry the same information, so a network trained by least squares on the drift has learned a score.<span class="fn"><button type="button" class="fn-ref" aria-describedby="fn-1">2</button><span class="fn-note" role="tooltip" id="fn-1">These formulas are for noise that is independent from cell to cell, as in the toys. In the real model the noise is correlated between cells, with a fixed correlation matrix $C$. The score then picks up a factor $C^{-1}$, the last term of the drift becomes $(1-t)(2-t)\,C\,s_t(x)$, and nothing below changes.</span></span> This is denoising score matching <a href="#ref-vincent">[10]</a>: regressing on the noise fits the gradient of the log-density without ever evaluating the density, the problem that score matching was invented to get around <a href="#ref-hyvarinen">[9]</a>.</p>
+
+<p>This task can also be viewed as an energy minimization problem. The learned parts of two drifts differ by $(1-t)(2-t)$ times the difference of their scores, so the guided drift belongs to the energy</p>
+
+$$
+\tilde E_t=(1+w)\,E_t-w\,E_t^{\rm weak}.
+$$
+
+<p>Adding energies multiplies densities, which gives the tilted density above. In physical terms, multiplying an energy by $1+w$ cools the system to a temperature $T/(1+w)$, and states settle into the deepest wells. The second term raises the energy wherever the weak network is also confident, so the cooling acts mostly on what the full network learned and the weak one missed: here, the hot gas. Cool too far and states freeze into the wells. You can see this in the toy below at $w=3$, where the points crowd into the knots of the shape.</p>
+
+<p>The energy picture also shows what guidance gives up. Nothing forces a network that outputs a drift to be the gradient of any energy. Even with true energies, the tilted densities at different times are not connected by the sampler's dynamics, so the guided sampler does not land exactly on $\tilde p_1$ <a href="#ref-du">[11]</a>. A model that learns the energy itself, one number per box whose gradient is the score, can correct this with Metropolis–Hastings steps, which need the energy and not only its gradient <a href="#ref-du">[11]</a>. We don't do that: we tune $w$ against the hydro simulations instead, as below.</p>
+
+<h3>Autoguidance on the toy shapes</h3>
+
+<p>Back to our diffusion-model limit, but now the drift is learned rather than exact. For each shape we trained a small network (three layers of 48 neurons), and kept its weights from early in training as the weak network. Points that end off the shape are marked red.</p>
+
+<div id="toy-guide-shape" class="wide"></div>
+
+<p>Start at $w=-1$, which subtracts off the final network and leaves the weak network alone. It has the rough outline of the shape, but smears points over the gaps, and 45% of them miss. The trained network makes the same mistake less often, 21%. Moving further in the same direction, to $w=0.5$ and $w=1$, brings that down to 14% and 9%. Keep going and the price appears. By $w=3$ almost nothing misses, but the points crowd into the knots and leave the links between them nearly empty: accurate, and no longer representative. To leading order, autoguidance pushes the distribution away from the early-learned mean and closer to individual peaks of the distribution.</p>
+
+<h3>Autoguidance on one cell</h3>
+
+<p>The same idea on the gas cell from before, where the rare hot bubbles are what gets lost. Again a small trained network (three layers of 32 neurons) replaces the exact drift, with its weights after a fifth of its training as the weak network.</p>
+
+<div id="toy-guide" class="wide"></div>
+
+<p>Counted over many paths, the trained network sends 18% of the paths near a halo to the hot population, against 22% in the target. The weak network sends only 14%. (The 300 paths in the picture scatter around these by a few percent.) At $w=0.5$ the hot fraction reaches the target, and the hot population tightens a little. At $w=1$ there is already too much, 30%. Now pick the densest cell. There the trained network already makes slightly too much hot gas, and guidance makes it worse. Guidance acts along one direction with one weight, so it cannot fix errors of opposite sign in different places at once. We saw the same in the real model, in clusters heavier than any in the training set.</p>
+
+<h3>Autoguidance on the box</h3>
+
+<figure class="wide">
+  <img src="media/wscan.png" width="2122" height="868" loading="lazy" alt="Grid of temperature slices of one box for increasing guidance weight. Hot regions grow with the weight. A small plot shows the hot fraction rising through the hydro value near w = 1.">
+  <figcaption>A thin slice of box 16 at $z=0$, the same sample with the same noise and different guidance weights $w$. $f_6$ is the fraction of the volume above $10^6$ K: 1.14% in the hydro simulation, 0.58% without guidance and 0.75% at $w=0.5$. In this box $w=1$ matches. Across all ten validation boxes it overheats, so we use $w=0.5$. At $w=5$ the bubbles boil over.</figcaption>
+</figure>
+
+<p>Why does it help, if the network is already a good fit? We checked the guidance direction against the training data at every step in the fictitious time. Along it, the learned drift is already at its least-squares optimum, and adding guidance makes the per-step prediction <em>worse</em>. The error appears along the sampler's own paths instead. Started from the training interpolant, the network's guess of the end has the right amount of hot gas. Started from its own earlier steps, from $t\approx0.4$ on, it falls behind, and the shortfall compounds. Autoguidance corrects this drift away from the training distribution, a version of what is called exposure bias. More training doesn't effect this bias. Distilling the guided sampler into a single network, trained on the network's own paths, recovers 82% of the guided improvement. Training the network for 30,000 more steps on the original data recovers 6%.</p>
+
+<figure class="wide">
+  <img src="media/ag_compare.jpg" width="1698" height="420" loading="lazy" alt="Four 3D renderings of the same box: dark matter only, model without guidance with few hot clouds, model with guidance with more, and the hydro simulation.">
+  <figcaption>Box 16 in 3D: the FastPM input that the bridge starts from, the model's sample without and with autoguidance (same noise), and the hydro simulation. Colors as in the first picture.</figcaption>
+</figure>
+
+
+<h2>How well does it work?</h2>
+
+<p>We score each model against the ten validation boxes, which no model was trained on. We use temperature distributions, power spectra, shock fronts, and feature networks trained to recognize the simulation parameters from the gas. Because the dark matter doesn't determine the gas, even a perfect model differs from the hydro simulation, so we compare against how much two of our own samples differ.</p>
+
+<figure>
+<table>
+  <thead><tr><th></th><th>Before</th><th>Now</th></tr></thead>
+  <tbody>
+    <tr><td colspan="3"><b>$z=2$, for the Lyman-α forest</b> (compared with our 2025 model <a href="#ref-bb25">[6]</a>)</td></tr>
+    <tr><td>Sample error (CRPS)</td><td>2025 model</td><td>39% lower</td></tr>
+    <tr><td>Distance in a temperature feature space (KID)</td><td>5.2</td><td>0.6</td></tr>
+    <tr><td>Gas at $10^{6.2}$–$10^{6.6}$ K, share of hydro</td><td>62%</td><td>77% with guidance</td></tr>
+    <tr><td>Lyman-α flux power, rms error</td><td>—</td><td>0.5%</td></tr>
+    <tr><td colspan="3"><b>$z=0$, for the SZ effect</b> (without and with guidance)</td></tr>
+    <tr><td>Hot gas ($&gt;10^6$ K), bias</td><td>−0.21 dex</td><td>−0.08 dex</td></tr>
+    <tr><td>Shift in the inferred $\Omega_m$</td><td>−2.8σ</td><td>−0.3σ</td></tr>
+    <tr><td>Slope of cluster SZ signal against mass (hydro 1.48)</td><td>—</td><td>1.49</td></tr>
+  </tbody>
+</table>
+</figure>
+
+<p>We also retrained HyPhy <a href="#ref-hyphy">[8]</a> on the same data as a baseline. Cell by cell it is as accurate as the bridge, or slightly better. Where the bridge with guidance does better is the rare hot gas: at $z=0$ the best HyPhy variant makes too little of it by 0.22 dex, against 0.08 dex.</p>
+
+<p>The model also responds to its inputs the way the simulations do. When we regenerate the dark matter at a neighboring cosmology, the hot gas responds to $\Omega_m$ and $\sigma_8$ through the dark matter. At $z=2$ the response is within 25% of the hydro. When we vary the supernova feedback at fixed initial conditions, the hot gas responds with the hydro's sign. On four larger boxes, 50 Mpc/h across, the guided $z=0$ model gets the overall hot fraction right, $1.00\pm0.02$ of the hydro.</p>
+
+<p>This is work in progress, and these are the problems we know about:</p>
+
+<ul>
+  <li><b>The large-scale SZ signal is short.</b> The guided $z=0$ model gets about 70% of the large-scale power of $y$. Models that start the temperature from a polynomial fit to the dark matter get 90–100% on the same boxes.</li>
+  <li><b>Clusters beyond the training set scatter.</b> Due to cosmic variance, the 50 Mpc/h boxes hold clusters heavier than any in our training. Their SZ signal scatters by 0.1–0.16 dex around the hydro, with no clear bias, so the large-scale power of a single big box is uncertain by about a factor of two.</li>
+  <li><b>Voids are too warm in bigger boxes.</b> No model produces the voids that are 0.1–0.3 dex colder in the larger volumes.</li>
+  <li><b>Guidance is a knob.</b> The guided sampler is not an exact sampler of any target distribution. We choose $w$ on validation data, and it occasionally overshoots where the error points the other way.</li>
+  <li><b>The box is small.</b> 25 Mpc/h is a small piece of the universe, and it holds only a few clusters. It is possible we can further fine-tune our pre-trained model on larger boxes.</li>
+</ul>
+
+
+<section class="night">
+  <h2 id="turn">Turn it around</h2>
+  <p>A harder test to finish: the CAMELS 50 Mpc/h box with the standard IllustrisTNG physics, which the model never trained on and which is eight times the volume of the training boxes. Left: a BaryonBridge sample, at any time along the bridge. Right: the hydro simulation of the same box. Switch between today ($z=0$), where the model makes gas density and temperature, and $z=2$, where a second model makes neutral hydrogen and temperature for the Lyman-α forest.</p>
+
+  <p>Both boxes turn together. Drag to rotate, slide the time back to $t=0$ to see the dark matter the sample started from, or switch the guidance off at $t=1$. To zoom, click a box and scroll, or pinch on a phone.</p>
+
+  <div id="cosmo-viewer" class="wide"></div>
+
+  <p>The two should agree in where the gas is, because both are built on the same dark matter. They needn't agree bubble for bubble: the hydro is one possible outcome and the model shows another. To keep the download small the boxes are shown at half their resolution and the intermediate times at a quarter. Those look noisy because they are: that is the bridge.</p>
+</section>
+
+
+<h2>References</h2>
+<ol class="refs">
+  <li id="ref-camels">Villaescusa-Navarro et al. 2021, <a href="https://arxiv.org/abs/2010.00619">The CAMELS project: Cosmology and Astrophysics with MachinE Learning Simulations</a>.</li>
+  <li id="ref-fastpm">Feng, Chu, Seljak &amp; McDonald 2016, <a href="https://arxiv.org/abs/1603.00476">FastPM: a new scheme for fast simulations of dark matter and haloes</a>.</li>
+  <li id="ref-si">Albergo, Boffi &amp; Vanden-Eijnden 2023, <a href="https://arxiv.org/abs/2303.08797">Stochastic interpolants: a unifying framework for flows and diffusions</a>; Albergo et al. 2024, <a href="https://arxiv.org/abs/2310.03725">Stochastic interpolants with data-dependent couplings</a>.</li>
+  <li id="ref-chen">Chen et al. 2024, <a href="https://arxiv.org/abs/2403.13724">Probabilistic forecasting with stochastic interpolants and Föllmer processes</a>.</li>
+  <li id="ref-karras">Karras et al. 2024, <a href="https://arxiv.org/abs/2406.02507">Guiding a diffusion model with a bad version of itself</a>.</li>
+  <li id="ref-bb25">Horowitz, Cuesta-Lazaro &amp; Yehia 2025, <a href="https://arxiv.org/abs/2510.19224">arXiv:2510.19224</a>.</li>
+  <li id="ref-yamamoto">Yamamoto &amp; Bayer 2026, <a href="https://arxiv.org/abs/2610.33955">FastPM: Fast Pretrained Model for Cosmological Simulation-Based Inference</a>. Its "FastPM" is a neural network named after the simulation code we use.</li>
+  <li id="ref-hyphy">Horowitz, Dornfest, Lukić &amp; Harrington 2022, <a href="https://arxiv.org/abs/2106.12675">HyPhy: Deep Generative Conditional Posterior Mapping of Hydrodynamical Physics</a>, ApJ.</li>
+  <li id="ref-hyvarinen">Hyvärinen 2005, <a href="https://jmlr.org/papers/v6/hyvarinen05a.html">Estimation of non-normalized statistical models by score matching</a>, JMLR.</li>
+  <li id="ref-vincent">Vincent 2011, <a href="https://doi.org/10.1162/NECO_a_00142">A connection between score matching and denoising autoencoders</a>, Neural Computation.</li>
+  <li id="ref-du">Du et al. 2023, <a href="https://arxiv.org/abs/2302.11552">Reduce, reuse, recycle: compositional generation with energy-based diffusion models and MCMC</a>.</li>
+</ol>
+
+</main>
+
+<footer>Simulations: <a href="https://camels.readthedocs.io">CAMELS</a> (IllustrisTNG suite). Dark matter: FastPM scheme, via JaxPM.</footer>
+
+<script src="vendor/katex/katex.min.js"></script>
+<script src="vendor/katex/auto-render.min.js"></script>
+<script src="data/toy_ag.js"></script>
+<script src="data/toy_shapes.js"></script>
+<script src="js/toy.js"></script>
+<script src="js/pm2d.js"></script>
+<script src="js/cosmo.js"></script>
+<script src="js/post.js"></script>
+</body>
+</html>

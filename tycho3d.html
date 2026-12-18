@@ -90,7 +90,7 @@ precision highp float;precision highp sampler3D;
 uniform sampler3D V;uniform mat3 R;uniform vec2 res,off;uniform vec2 rng;uniform float half_,n,k;uniform int band;out vec4 o;
 vec3 tone(vec3 x){return asinh(${A}.*max(x,0.))/asinh(${A}.);}
 void main(){vec2 s=(gl_FragCoord.xy/res*2.-1.)*half_-off;
- vec3 d=R*vec3(0,0,-1),p=R*vec3(s,0);                       // cells, from the cube centre
+ vec3 d=R*vec3(0,0,-1),p=R*vec3(s,0);                       // cells, from the cube center
  vec3 iv=1./(d+vec3(equal(d,vec3(0)))*1e-6),a=(-.5*n-p)*iv,b=(.5*n-p)*iv,lo=min(a,b),hi=max(a,b);
  float t0=max(max(max(lo.x,lo.y),lo.z),rng.x),t1=min(min(min(hi.x,hi.y),hi.z),rng.y);vec3 c=vec3(0);
  if(t1>t0){float m=ceil((t1-t0)/.8),h=(t1-t0)/m;for(float i=0.;i<m;i++)c+=texture(V,(p+d*(t0+(i+.5)*h))/n+.5).rgb;c*=h*k;}

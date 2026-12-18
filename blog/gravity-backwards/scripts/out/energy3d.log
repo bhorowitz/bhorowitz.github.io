@@ -1,0 +1,336 @@
+== scene 5 N 2000 kernel 1/r
+BH  b0.5 work      63  total err 1.3e-04  per-particle err 4.8e-03
+BH  b0.6 work      86  total err 1.8e-04  per-particle err 3.1e-03
+BH  b0.7 work     112  total err 2.8e-04  per-particle err 2.0e-03
+BH  b0.8 work     156  total err 5.0e-05  per-particle err 1.1e-03
+BH  b1.0 work     198  total err 8.8e-05  per-particle err 7.1e-04
+BH  b1.2 work     254  total err 1.5e-05  per-particle err 4.9e-04
+BH  b1.4 work     311  total err 5.5e-06  per-particle err 3.3e-04
+BH  b1.7 work     414  total err 1.4e-05  per-particle err 1.9e-04
+BH  b2.0 work     499  total err 8.2e-06  per-particle err 1.4e-04
+BH  b2.4 work     583  total err 2.0e-05  per-particle err 9.0e-05
+BH  b2.8 work     645  total err 1.6e-05  per-particle err 6.2e-05
+BH  b3.4 work     742  total err 1.1e-05  per-particle err 3.3e-05
+BH  b4.0 work     824  total err 3.6e-06  per-particle err 1.8e-05
+BH  b4.8 work     900  total err 1.5e-06  per-particle err 1.2e-05
+BH  b5.6 work     957  total err 1.3e-06  per-particle err 7.8e-06
+SBH b0.5 work     258  total err 9.3e-05  per-particle err 4.1e-03  | BH needs 156, ratio 1.65
+SBH b0.7 work     359  total err 3.5e-05  per-particle err 2.1e-03  | BH needs 254, ratio 1.41
+SBH b1.0 work     543  total err 2.7e-05  per-particle err 9.3e-04  | BH needs 254, ratio 2.14
+SBH b1.4 work     706  total err 1.0e-05  per-particle err 3.8e-04  | BH needs 311, ratio 2.27
+SBH b2.0 work     948  total err 3.7e-06  per-particle err 1.5e-04  | BH needs 824, ratio 1.15
+== scene 5 N 2000 kernel erfc(r/2rs)/r
+BH  b0.5 work      63  total err 6.3e-03  per-particle err 1.1e-02
+BH  b0.6 work      86  total err 3.5e-03  per-particle err 7.4e-03
+BH  b0.7 work     112  total err 2.0e-03  per-particle err 4.8e-03
+BH  b0.8 work     156  total err 1.1e-03  per-particle err 2.5e-03
+BH  b1.0 work     198  total err 6.7e-04  per-particle err 1.6e-03
+BH  b1.2 work     254  total err 4.6e-04  per-particle err 1.0e-03
+BH  b1.4 work     311  total err 2.8e-04  per-particle err 6.9e-04
+BH  b1.7 work     414  total err 1.9e-04  per-particle err 4.3e-04
+BH  b2.0 work     499  total err 1.4e-04  per-particle err 2.9e-04
+BH  b2.4 work     583  total err 9.6e-05  per-particle err 1.8e-04
+BH  b2.8 work     645  total err 5.0e-05  per-particle err 1.2e-04
+BH  b3.4 work     742  total err 2.5e-05  per-particle err 6.4e-05
+BH  b4.0 work     824  total err 1.9e-05  per-particle err 4.0e-05
+BH  b4.8 work     900  total err 1.3e-05  per-particle err 2.5e-05
+BH  b5.6 work     957  total err 7.1e-06  per-particle err 1.6e-05
+SBH b0.5 work     258  total err 2.7e-04  per-particle err 8.4e-03  | BH needs 414, ratio 0.62
+SBH b0.7 work     359  total err 1.0e-04  per-particle err 4.2e-03  | BH needs 583, ratio 0.61
+SBH b1.0 work     543  total err 7.9e-05  per-particle err 1.8e-03  | BH needs 645, ratio 0.84
+SBH b1.4 work     706  total err 3.3e-05  per-particle err 7.0e-04  | BH needs 742, ratio 0.95
+SBH b2.0 work     948  total err 1.2e-05  per-particle err 2.8e-04  | BH needs 957, ratio 0.99
+== scene 5 N 16000 kernel 1/r
+BH  b0.5 work     108  total err 4.2e-04  per-particle err 3.3e-03
+BH  b0.6 work     152  total err 4.4e-04  per-particle err 1.8e-03
+BH  b0.7 work     210  total err 3.9e-04  per-particle err 1.2e-03
+BH  b0.8 work     313  total err 1.3e-04  per-particle err 7.1e-04
+BH  b1.0 work     426  total err 4.9e-05  per-particle err 5.0e-04
+BH  b1.2 work     597  total err 1.3e-05  per-particle err 3.4e-04
+BH  b1.4 work     788  total err 1.4e-05  per-particle err 2.3e-04
+BH  b1.7 work    1120  total err 1.6e-05  per-particle err 1.3e-04
+BH  b2.0 work    1457  total err 3.9e-06  per-particle err 9.2e-05
+BH  b2.4 work    1892  total err 1.5e-05  per-particle err 5.7e-05
+BH  b2.8 work    2343  total err 8.9e-06  per-particle err 3.8e-05
+BH  b3.4 work    3087  total err 5.4e-06  per-particle err 2.0e-05
+BH  b4.0 work    3785  total err 2.0e-06  per-particle err 1.2e-05
+BH  b4.8 work    4449  total err 5.9e-07  per-particle err 6.8e-06
+BH  b5.6 work    4941  total err 1.7e-07  per-particle err 4.7e-06
+SBH b0.5 work     572  total err 3.1e-05  per-particle err 3.2e-03  | BH needs 597, ratio 0.96
+SBH b0.7 work     884  total err 1.0e-05  per-particle err 1.4e-03  | BH needs 1457, ratio 0.61
+SBH b1.0 work    1501  total err 4.4e-06  per-particle err 6.7e-04  | BH needs 1457, ratio 1.03
+SBH b1.4 work    2387  total err 2.6e-06  per-particle err 2.8e-04  | BH needs 3785, ratio 0.63
+SBH b2.0 work    3875  total err 5.5e-07  per-particle err 1.1e-04  | BH needs 4941, ratio 0.78
+== scene 5 N 16000 kernel erfc(r/2rs)/r
+BH  b0.5 work     108  total err 5.4e-03  per-particle err 7.7e-03
+BH  b0.6 work     152  total err 3.4e-03  per-particle err 4.4e-03
+BH  b0.7 work     210  total err 2.2e-03  per-particle err 2.9e-03
+BH  b0.8 work     313  total err 1.4e-03  per-particle err 1.9e-03
+BH  b1.0 work     426  total err 1.0e-03  per-particle err 1.3e-03
+BH  b1.2 work     597  total err 7.2e-04  per-particle err 8.8e-04
+BH  b1.4 work     788  total err 5.0e-04  per-particle err 6.0e-04
+BH  b1.7 work    1120  total err 3.3e-04  per-particle err 3.9e-04
+BH  b2.0 work    1457  total err 2.5e-04  per-particle err 2.7e-04
+BH  b2.4 work    1892  total err 1.6e-04  per-particle err 1.7e-04
+BH  b2.8 work    2343  total err 1.0e-04  per-particle err 1.1e-04
+BH  b3.4 work    3087  total err 6.1e-05  per-particle err 6.9e-05
+BH  b4.0 work    3785  total err 4.3e-05  per-particle err 4.8e-05
+BH  b4.8 work    4449  total err 2.7e-05  per-particle err 2.9e-05
+BH  b5.6 work    4941  total err 1.6e-05  per-particle err 1.7e-05
+SBH b0.5 work     572  total err 8.5e-05  per-particle err 6.6e-03  | BH needs 3087, ratio 0.19
+SBH b0.7 work     884  total err 3.4e-05  per-particle err 2.8e-03  | BH needs 4449, ratio 0.20
+SBH b1.0 work    1501  total err 1.4e-05  per-particle err 1.2e-03  | BH needs -1, ratio -1.00
+SBH b1.4 work    2387  total err 7.8e-06  per-particle err 5.0e-04  | BH needs -1, ratio -1.00
+SBH b2.0 work    3875  total err 1.4e-06  per-particle err 1.9e-04  | BH needs -1, ratio -1.00
+== scene 6 N 2000 kernel 1/r
+BH  b0.5 work      69  total err 1.9e-03  per-particle err 9.3e-03
+BH  b0.6 work      93  total err 1.8e-04  per-particle err 4.9e-03
+BH  b0.7 work     123  total err 2.0e-04  per-particle err 2.3e-03
+BH  b0.8 work     168  total err 2.2e-04  per-particle err 1.5e-03
+BH  b1.0 work     210  total err 1.3e-04  per-particle err 1.1e-03
+BH  b1.2 work     280  total err 3.9e-05  per-particle err 6.4e-04
+BH  b1.4 work     348  total err 1.2e-05  per-particle err 4.2e-04
+BH  b1.7 work     453  total err 6.7e-07  per-particle err 2.1e-04
+BH  b2.0 work     539  total err 3.8e-06  per-particle err 1.5e-04
+BH  b2.4 work     629  total err 1.3e-05  per-particle err 9.5e-05
+BH  b2.8 work     708  total err 1.9e-06  per-particle err 5.6e-05
+BH  b3.4 work     812  total err 7.2e-07  per-particle err 2.9e-05
+BH  b4.0 work     897  total err 7.1e-07  per-particle err 2.0e-05
+BH  b4.8 work     988  total err 3.8e-07  per-particle err 1.2e-05
+BH  b5.6 work    1072  total err 3.4e-08  per-particle err 8.3e-06
+SBH b0.5 work     302  total err 2.5e-04  per-particle err 1.3e-02  | BH needs 93, ratio 3.25
+SBH b0.7 work     420  total err 5.4e-05  per-particle err 2.4e-03  | BH needs 280, ratio 1.50
+SBH b1.0 work     587  total err 2.5e-05  per-particle err 1.1e-03  | BH needs 348, ratio 1.69
+SBH b1.4 work     785  total err 1.1e-05  per-particle err 4.9e-04  | BH needs 453, ratio 1.74
+SBH b2.0 work    1023  total err 3.9e-06  per-particle err 1.8e-04  | BH needs 453, ratio 2.26
+== scene 6 N 2000 kernel erfc(r/2rs)/r
+BH  b0.5 work      69  total err 1.5e-02  per-particle err 2.4e-02
+BH  b0.6 work      93  total err 5.4e-03  per-particle err 1.1e-02
+BH  b0.7 work     123  total err 2.6e-03  per-particle err 4.8e-03
+BH  b0.8 work     168  total err 1.6e-03  per-particle err 2.9e-03
+BH  b1.0 work     210  total err 1.2e-03  per-particle err 2.0e-03
+BH  b1.2 work     280  total err 8.8e-04  per-particle err 1.3e-03
+BH  b1.4 work     348  total err 6.6e-04  per-particle err 9.5e-04
+BH  b1.7 work     453  total err 4.2e-04  per-particle err 5.9e-04
+BH  b2.0 work     539  total err 2.8e-04  per-particle err 3.9e-04
+BH  b2.4 work     629  total err 1.7e-04  per-particle err 2.4e-04
+BH  b2.8 work     708  total err 1.1e-04  per-particle err 1.6e-04
+BH  b3.4 work     812  total err 5.7e-05  per-particle err 8.3e-05
+BH  b4.0 work     897  total err 3.5e-05  per-particle err 5.5e-05
+BH  b4.8 work     988  total err 2.0e-05  per-particle err 3.2e-05
+BH  b5.6 work    1072  total err 1.3e-05  per-particle err 2.1e-05
+SBH b0.5 work     302  total err 1.1e-03  per-particle err 3.5e-02  | BH needs 280, ratio 1.08
+SBH b0.7 work     420  total err 1.7e-04  per-particle err 4.3e-03  | BH needs 629, ratio 0.67
+SBH b1.0 work     587  total err 5.7e-05  per-particle err 1.9e-03  | BH needs 897, ratio 0.65
+SBH b1.4 work     785  total err 2.6e-05  per-particle err 7.7e-04  | BH needs 988, ratio 0.79
+SBH b2.0 work    1023  total err 1.6e-05  per-particle err 2.9e-04  | BH needs 1072, ratio 0.95
+== scene 6 N 16000 kernel 1/r
+BH  b0.5 work     109  total err 2.5e-03  per-particle err 8.7e-03
+BH  b0.6 work     160  total err 9.9e-05  per-particle err 4.0e-03
+BH  b0.7 work     219  total err 5.0e-05  per-particle err 1.8e-03
+BH  b0.8 work     322  total err 1.1e-04  per-particle err 1.2e-03
+BH  b1.0 work     438  total err 7.9e-05  per-particle err 8.8e-04
+BH  b1.2 work     625  total err 4.4e-05  per-particle err 5.3e-04
+BH  b1.4 work     836  total err 7.5e-06  per-particle err 3.6e-04
+BH  b1.7 work    1190  total err 8.7e-06  per-particle err 1.8e-04
+BH  b2.0 work    1563  total err 9.0e-06  per-particle err 1.2e-04
+BH  b2.4 work    2083  total err 3.6e-08  per-particle err 7.4e-05
+BH  b2.8 work    2622  total err 4.1e-06  per-particle err 4.0e-05
+BH  b3.4 work    3418  total err 9.0e-07  per-particle err 1.8e-05
+BH  b4.0 work    4125  total err 3.4e-07  per-particle err 1.1e-05
+BH  b4.8 work    4862  total err 1.3e-07  per-particle err 7.0e-06
+BH  b5.6 work    5474  total err 1.6e-07  per-particle err 5.1e-06
+SBH b0.5 work     613  total err 6.5e-05  per-particle err 8.1e-03  | BH needs 219, ratio 2.80
+SBH b0.7 work     976  total err 2.0e-05  per-particle err 2.1e-03  | BH needs 836, ratio 1.17
+SBH b1.0 work    1611  total err 9.0e-06  per-particle err 9.7e-04  | BH needs 836, ratio 1.93
+SBH b1.4 work    2660  total err 2.0e-06  per-particle err 4.2e-04  | BH needs 2083, ratio 1.28
+SBH b2.0 work    4202  total err 1.5e-06  per-particle err 1.5e-04  | BH needs 2083, ratio 2.02
+== scene 6 N 16000 kernel erfc(r/2rs)/r
+BH  b0.5 work     109  total err 1.7e-02  per-particle err 2.2e-02
+BH  b0.6 work     160  total err 6.8e-03  per-particle err 9.1e-03
+BH  b0.7 work     219  total err 3.7e-03  per-particle err 4.2e-03
+BH  b0.8 work     322  total err 2.4e-03  per-particle err 2.7e-03
+BH  b1.0 work     438  total err 1.8e-03  per-particle err 2.0e-03
+BH  b1.2 work     625  total err 1.3e-03  per-particle err 1.4e-03
+BH  b1.4 work     836  total err 9.5e-04  per-particle err 1.0e-03
+BH  b1.7 work    1190  total err 6.3e-04  per-particle err 7.0e-04
+BH  b2.0 work    1563  total err 4.5e-04  per-particle err 4.8e-04
+BH  b2.4 work    2083  total err 2.9e-04  per-particle err 3.2e-04
+BH  b2.8 work    2622  total err 2.0e-04  per-particle err 2.2e-04
+BH  b3.4 work    3418  total err 1.2e-04  per-particle err 1.3e-04
+BH  b4.0 work    4125  total err 7.7e-05  per-particle err 8.4e-05
+BH  b4.8 work    4862  total err 4.8e-05  per-particle err 5.3e-05
+BH  b5.6 work    5474  total err 3.1e-05  per-particle err 3.5e-05
+SBH b0.5 work     613  total err 2.5e-04  per-particle err 2.1e-02  | BH needs 2622, ratio 0.23
+SBH b0.7 work     976  total err 3.6e-05  per-particle err 3.2e-03  | BH needs 5474, ratio 0.18
+SBH b1.0 work    1611  total err 2.3e-05  per-particle err 1.4e-03  | BH needs -1, ratio -1.00
+SBH b1.4 work    2660  total err 6.9e-06  per-particle err 5.7e-04  | BH needs -1, ratio -1.00
+SBH b2.0 work    4202  total err 2.4e-06  per-particle err 2.2e-04  | BH needs -1, ratio -1.00
+== scene 7 N 2000 kernel 1/r
+BH  b0.5 work      66  total err 1.2e-03  per-particle err 5.5e-03
+BH  b0.6 work      89  total err 1.0e-03  per-particle err 3.4e-03
+BH  b0.7 work     115  total err 6.1e-04  per-particle err 2.5e-03
+BH  b0.8 work     159  total err 1.3e-04  per-particle err 1.3e-03
+BH  b1.0 work     203  total err 1.4e-04  per-particle err 7.4e-04
+BH  b1.2 work     263  total err 8.1e-05  per-particle err 4.6e-04
+BH  b1.4 work     321  total err 3.5e-05  per-particle err 3.1e-04
+BH  b1.7 work     418  total err 1.8e-05  per-particle err 1.7e-04
+BH  b2.0 work     502  total err 2.5e-05  per-particle err 1.1e-04
+BH  b2.4 work     588  total err 1.0e-05  per-particle err 6.6e-05
+BH  b2.8 work     654  total err 7.6e-06  per-particle err 4.6e-05
+BH  b3.4 work     747  total err 2.9e-06  per-particle err 2.7e-05
+BH  b4.0 work     826  total err 1.6e-06  per-particle err 1.8e-05
+BH  b4.8 work     911  total err 2.7e-07  per-particle err 1.0e-05
+BH  b5.6 work     971  total err 7.8e-07  per-particle err 7.6e-06
+SBH b0.5 work     281  total err 9.1e-05  per-particle err 4.1e-03  | BH needs 263, ratio 1.07
+SBH b0.7 work     390  total err 7.4e-05  per-particle err 2.2e-03  | BH needs 321, ratio 1.21
+SBH b1.0 work     562  total err 2.3e-05  per-particle err 8.6e-04  | BH needs 418, ratio 1.35
+SBH b1.4 work     740  total err 8.9e-06  per-particle err 3.5e-04  | BH needs 654, ratio 1.13
+SBH b2.0 work     962  total err 3.0e-06  per-particle err 1.3e-04  | BH needs 747, ratio 1.29
+== scene 7 N 2000 kernel erfc(r/2rs)/r
+BH  b0.5 work      66  total err 3.8e-03  per-particle err 9.5e-03
+BH  b0.6 work      89  total err 2.4e-03  per-particle err 5.7e-03
+BH  b0.7 work     115  total err 1.4e-03  per-particle err 3.9e-03
+BH  b0.8 work     159  total err 5.9e-04  per-particle err 2.1e-03
+BH  b1.0 work     203  total err 4.5e-04  per-particle err 1.4e-03
+BH  b1.2 work     263  total err 3.0e-04  per-particle err 9.2e-04
+BH  b1.4 work     321  total err 2.7e-04  per-particle err 6.4e-04
+BH  b1.7 work     418  total err 1.6e-04  per-particle err 3.7e-04
+BH  b2.0 work     502  total err 8.2e-05  per-particle err 2.4e-04
+BH  b2.4 work     588  total err 5.2e-05  per-particle err 1.4e-04
+BH  b2.8 work     654  total err 3.4e-05  per-particle err 9.4e-05
+BH  b3.4 work     747  total err 1.7e-05  per-particle err 5.2e-05
+BH  b4.0 work     826  total err 1.1e-05  per-particle err 3.3e-05
+BH  b4.8 work     911  total err 8.7e-06  per-particle err 1.9e-05
+BH  b5.6 work     971  total err 6.4e-06  per-particle err 1.3e-05
+SBH b0.5 work     281  total err 3.4e-04  per-particle err 6.6e-03  | BH needs 263, ratio 1.07
+SBH b0.7 work     390  total err 1.6e-04  per-particle err 3.5e-03  | BH needs 502, ratio 0.78
+SBH b1.0 work     562  total err 7.3e-05  per-particle err 1.6e-03  | BH needs 588, ratio 0.96
+SBH b1.4 work     740  total err 2.2e-05  per-particle err 6.5e-04  | BH needs 747, ratio 0.99
+SBH b2.0 work     962  total err 5.7e-06  per-particle err 2.4e-04  | BH needs -1, ratio -1.00
+== scene 7 N 16000 kernel 1/r
+BH  b0.5 work     110  total err 1.7e-03  per-particle err 4.7e-03
+BH  b0.6 work     158  total err 1.4e-03  per-particle err 3.3e-03
+BH  b0.7 work     215  total err 7.5e-04  per-particle err 2.1e-03
+BH  b0.8 work     319  total err 3.2e-04  per-particle err 1.1e-03
+BH  b1.0 work     437  total err 3.0e-05  per-particle err 5.5e-04
+BH  b1.2 work     620  total err 7.2e-05  per-particle err 3.4e-04
+BH  b1.4 work     820  total err 6.8e-05  per-particle err 2.3e-04
+BH  b1.7 work    1169  total err 2.5e-05  per-particle err 1.3e-04
+BH  b2.0 work    1531  total err 2.1e-05  per-particle err 8.5e-05
+BH  b2.4 work    2015  total err 1.3e-05  per-particle err 5.4e-05
+BH  b2.8 work    2521  total err 8.0e-06  per-particle err 3.7e-05
+BH  b3.4 work    3294  total err 4.9e-06  per-particle err 2.1e-05
+BH  b4.0 work    3967  total err 3.7e-06  per-particle err 1.3e-05
+BH  b4.8 work    4648  total err 8.7e-07  per-particle err 7.5e-06
+BH  b5.6 work    5179  total err 4.4e-07  per-particle err 5.0e-06
+SBH b0.5 work     597  total err 3.6e-05  per-particle err 4.2e-03  | BH needs 437, ratio 1.37
+SBH b0.7 work     936  total err 1.5e-05  per-particle err 1.9e-03  | BH needs 2015, ratio 0.46
+SBH b1.0 work    1579  total err 8.0e-06  per-particle err 6.6e-04  | BH needs 3294, ratio 0.48
+SBH b1.4 work    2541  total err 1.8e-06  per-particle err 2.5e-04  | BH needs 4648, ratio 0.55
+SBH b2.0 work    4043  total err 8.6e-07  per-particle err 9.2e-05  | BH needs 5179, ratio 0.78
+== scene 7 N 16000 kernel erfc(r/2rs)/r
+BH  b0.5 work     110  total err 4.8e-03  per-particle err 7.8e-03
+BH  b0.6 work     158  total err 3.6e-03  per-particle err 5.6e-03
+BH  b0.7 work     215  total err 2.0e-03  per-particle err 2.9e-03
+BH  b0.8 work     319  total err 1.2e-03  per-particle err 1.7e-03
+BH  b1.0 work     437  total err 8.2e-04  per-particle err 1.2e-03
+BH  b1.2 work     620  total err 5.6e-04  per-particle err 8.1e-04
+BH  b1.4 work     820  total err 4.3e-04  per-particle err 5.8e-04
+BH  b1.7 work    1169  total err 2.8e-04  per-particle err 3.6e-04
+BH  b2.0 work    1531  total err 1.9e-04  per-particle err 2.3e-04
+BH  b2.4 work    2015  total err 1.2e-04  per-particle err 1.5e-04
+BH  b2.8 work    2521  total err 9.1e-05  per-particle err 1.1e-04
+BH  b3.4 work    3294  total err 5.2e-05  per-particle err 6.4e-05
+BH  b4.0 work    3967  total err 3.3e-05  per-particle err 4.0e-05
+BH  b4.8 work    4648  total err 2.2e-05  per-particle err 2.6e-05
+BH  b5.6 work    5179  total err 1.6e-05  per-particle err 1.9e-05
+SBH b0.5 work     597  total err 9.5e-05  per-particle err 7.6e-03  | BH needs 2521, ratio 0.24
+SBH b0.7 work     936  total err 2.8e-05  per-particle err 2.8e-03  | BH needs 4648, ratio 0.20
+SBH b1.0 work    1579  total err 1.8e-05  per-particle err 1.1e-03  | BH needs 5179, ratio 0.30
+SBH b1.4 work    2541  total err 4.9e-06  per-particle err 4.8e-04  | BH needs -1, ratio -1.00
+SBH b2.0 work    4043  total err 2.6e-06  per-particle err 1.8e-04  | BH needs -1, ratio -1.00
+== scene 8 N 2000 kernel 1/r
+BH  b0.5 work      73  total err 2.1e-03  per-particle err 7.5e-03
+BH  b0.6 work     100  total err 9.0e-04  per-particle err 4.1e-03
+BH  b0.7 work     128  total err 9.3e-06  per-particle err 2.5e-03
+BH  b0.8 work     171  total err 1.4e-04  per-particle err 1.3e-03
+BH  b1.0 work     216  total err 6.5e-05  per-particle err 9.2e-04
+BH  b1.2 work     287  total err 4.4e-05  per-particle err 5.1e-04
+BH  b1.4 work     358  total err 3.0e-05  per-particle err 3.1e-04
+BH  b1.7 work     458  total err 2.9e-05  per-particle err 1.8e-04
+BH  b2.0 work     544  total err 2.7e-05  per-particle err 1.2e-04
+BH  b2.4 work     637  total err 1.5e-05  per-particle err 6.8e-05
+BH  b2.8 work     713  total err 1.3e-05  per-particle err 4.9e-05
+BH  b3.4 work     812  total err 5.4e-06  per-particle err 2.7e-05
+BH  b4.0 work     896  total err 2.5e-06  per-particle err 1.8e-05
+BH  b4.8 work     989  total err 4.0e-07  per-particle err 1.1e-05
+BH  b5.6 work    1054  total err 1.2e-07  per-particle err 8.1e-06
+SBH b0.5 work     322  total err 1.1e-04  per-particle err 5.0e-03  | BH needs 128, ratio 2.53
+SBH b0.7 work     445  total err 5.5e-05  per-particle err 2.5e-03  | BH needs 128, ratio 3.49
+SBH b1.0 work     598  total err 2.4e-05  per-particle err 1.0e-03  | BH needs 128, ratio 4.69
+SBH b1.4 work     810  total err 5.9e-06  per-particle err 3.6e-04  | BH needs 812, ratio 1.00
+SBH b2.0 work    1036  total err 3.9e-06  per-particle err 1.3e-04  | BH needs 896, ratio 1.16
+== scene 8 N 2000 kernel erfc(r/2rs)/r
+BH  b0.5 work      73  total err 6.2e-03  per-particle err 1.2e-02
+BH  b0.6 work     100  total err 3.0e-03  per-particle err 6.3e-03
+BH  b0.7 work     128  total err 1.6e-03  per-particle err 4.1e-03
+BH  b0.8 work     171  total err 7.8e-04  per-particle err 2.3e-03
+BH  b1.0 work     216  total err 5.3e-04  per-particle err 1.6e-03
+BH  b1.2 work     287  total err 4.0e-04  per-particle err 9.6e-04
+BH  b1.4 work     358  total err 2.6e-04  per-particle err 6.5e-04
+BH  b1.7 work     458  total err 1.9e-04  per-particle err 4.1e-04
+BH  b2.0 work     544  total err 1.5e-04  per-particle err 2.8e-04
+BH  b2.4 work     637  total err 8.8e-05  per-particle err 1.6e-04
+BH  b2.8 work     713  total err 5.4e-05  per-particle err 1.1e-04
+BH  b3.4 work     812  total err 4.2e-05  per-particle err 7.1e-05
+BH  b4.0 work     896  total err 3.3e-05  per-particle err 5.1e-05
+BH  b4.8 work     989  total err 1.6e-05  per-particle err 2.7e-05
+BH  b5.6 work    1054  total err 9.8e-06  per-particle err 1.8e-05
+SBH b0.5 work     322  total err 2.4e-04  per-particle err 8.1e-03  | BH needs 458, ratio 0.70
+SBH b0.7 work     445  total err 1.7e-04  per-particle err 3.7e-03  | BH needs 544, ratio 0.82
+SBH b1.0 work     598  total err 6.2e-05  per-particle err 1.6e-03  | BH needs 713, ratio 0.84
+SBH b1.4 work     810  total err 2.8e-05  per-particle err 6.7e-04  | BH needs 989, ratio 0.82
+SBH b2.0 work    1036  total err 1.2e-05  per-particle err 2.5e-04  | BH needs 1054, ratio 0.98
+== scene 8 N 16000 kernel 1/r
+BH  b0.5 work     117  total err 3.2e-03  per-particle err 7.3e-03
+BH  b0.6 work     165  total err 1.3e-03  per-particle err 4.1e-03
+BH  b0.7 work     225  total err 2.7e-05  per-particle err 2.2e-03
+BH  b0.8 work     323  total err 9.8e-05  per-particle err 1.2e-03
+BH  b1.0 work     446  total err 1.2e-05  per-particle err 7.5e-04
+BH  b1.2 work     639  total err 1.4e-04  per-particle err 4.6e-04
+BH  b1.4 work     850  total err 2.8e-05  per-particle err 2.6e-04
+BH  b1.7 work    1204  total err 1.8e-06  per-particle err 1.4e-04
+BH  b2.0 work    1578  total err 6.2e-06  per-particle err 8.2e-05
+BH  b2.4 work    2105  total err 2.8e-06  per-particle err 4.6e-05
+BH  b2.8 work    2635  total err 2.1e-06  per-particle err 3.0e-05
+BH  b3.4 work    3422  total err 2.4e-07  per-particle err 1.8e-05
+BH  b4.0 work    4101  total err 3.1e-07  per-particle err 1.1e-05
+BH  b4.8 work    4811  total err 1.1e-06  per-particle err 7.1e-06
+BH  b5.6 work    5380  total err 1.4e-06  per-particle err 4.9e-06
+SBH b0.5 work     658  total err 5.4e-05  per-particle err 7.2e-03  | BH needs 225, ratio 2.93
+SBH b0.7 work    1016  total err 1.7e-05  per-particle err 2.3e-03  | BH needs 446, ratio 2.28
+SBH b1.0 work    1638  total err 8.5e-06  per-particle err 8.9e-04  | BH needs 1204, ratio 1.36
+SBH b1.4 work    2700  total err 2.7e-06  per-particle err 3.0e-04  | BH needs 1204, ratio 2.24
+SBH b2.0 work    4204  total err 5.6e-07  per-particle err 9.7e-05  | BH needs 3422, ratio 1.23
+== scene 8 N 16000 kernel erfc(r/2rs)/r
+BH  b0.5 work     117  total err 7.7e-03  per-particle err 1.1e-02
+BH  b0.6 work     165  total err 3.2e-03  per-particle err 5.4e-03
+BH  b0.7 work     225  total err 1.7e-03  per-particle err 2.9e-03
+BH  b0.8 work     323  total err 1.0e-03  per-particle err 1.6e-03
+BH  b1.0 work     446  total err 8.2e-04  per-particle err 1.1e-03
+BH  b1.2 work     639  total err 6.2e-04  per-particle err 7.5e-04
+BH  b1.4 work     850  total err 4.7e-04  per-particle err 5.4e-04
+BH  b1.7 work    1204  total err 3.4e-04  per-particle err 3.7e-04
+BH  b2.0 work    1578  total err 2.5e-04  per-particle err 2.7e-04
+BH  b2.4 work    2105  total err 1.6e-04  per-particle err 1.7e-04
+BH  b2.8 work    2635  total err 1.1e-04  per-particle err 1.2e-04
+BH  b3.4 work    3422  total err 7.5e-05  per-particle err 8.2e-05
+BH  b4.0 work    4101  total err 5.3e-05  per-particle err 5.9e-05
+BH  b4.8 work    4811  total err 3.0e-05  per-particle err 3.2e-05
+BH  b5.6 work    5380  total err 2.0e-05  per-particle err 2.2e-05
+SBH b0.5 work     658  total err 2.2e-04  per-particle err 1.5e-02  | BH needs 2105, ratio 0.31
+SBH b0.7 work    1016  total err 3.7e-05  per-particle err 2.8e-03  | BH needs 4811, ratio 0.21
+SBH b1.0 work    1638  total err 1.5e-05  per-particle err 1.2e-03  | BH needs -1, ratio -1.00
+SBH b1.4 work    2700  total err 4.9e-06  per-particle err 4.9e-04  | BH needs -1, ratio -1.00
+SBH b2.0 work    4204  total err 2.4e-06  per-particle err 2.0e-04  | BH needs -1, ratio -1.00
